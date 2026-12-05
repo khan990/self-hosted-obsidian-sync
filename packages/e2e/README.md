@@ -26,7 +26,7 @@ The tests import the compiled server and core, so a change in either needs a reb
 | --- | --- |
 | `test/sync.test.ts` | Sync itself: live propagation, binary files, late joiners, offline merges, conflict copies, delete against edit, a wiped server, the mass-deletion pause, typing latency, compaction, and the blob endpoints. |
 | `test/accounts.test.ts` | Accounts: the first-start administrator, sign-in and its throttle, device tokens, revocation and expiry, explicit vaults, roles, attribution, the change counters, the admin API, and an upgrade of a 0.1 data directory. |
-| `test/cli.test.ts` | The headless client, spawned as a real process: `login`, `logout`, syncing, and its error cases. |
+| `test/headless-client.test.ts` | The headless client, spawned as a real process: `login`, `logout`, syncing, and its error cases. |
 | `test/plugin.test.ts` | The plugin's modules that do not need Obsidian: settings and their migration, the join decision, wording, and the activity counters. |
 | `test/env.test.ts` | Settings: the `.env` loader and the schema, the real server and client processes started in a folder with a settings file, `.env.example` and `yarn env:check`. |
 | `test/helpers.ts` | The shared harness. Not a test file. |

@@ -1,5 +1,5 @@
 {
-  "name": "@vaultsync/cli",
+  "name": "@vaultsync/headless-client",
   "version": "0.1.1",
   "private": true,
   "license": "MIT",

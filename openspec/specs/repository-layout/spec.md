@@ -7,7 +7,7 @@ How the repository is organised: a Yarn workspaces monorepo with one private pac
 ## Requirements
 
 ### Requirement: One package per part
-The repository SHALL be a Yarn workspaces monorepo in which each part is a private package under `packages/`: `@vaultsync/core` (shared sync logic and protocol), `@vaultsync/server`, `@vaultsync/dashboard`, `@vaultsync/obsidian-plugin`, `@vaultsync/cli` and `@vaultsync/e2e` (the end-to-end tests). The root package SHALL hold no application code.
+The repository SHALL be a Yarn workspaces monorepo in which each part is a private package under `packages/`: `@vaultsync/core` (shared sync logic and protocol), `@vaultsync/server`, `@vaultsync/dashboard`, `@vaultsync/obsidian-plugin`, `@vaultsync/headless-client` and `@vaultsync/e2e` (the end-to-end tests). The root package SHALL hold no application code.
 
 #### Scenario: Listing the workspaces
 - **WHEN** `yarn workspaces list` is run at the root
@@ -18,7 +18,7 @@ The repository SHALL be a Yarn workspaces monorepo in which each part is a priva
 - **THEN** each has `"private": true`
 
 ### Requirement: Declared dependencies between packages
-A package SHALL use another package only through that package's name and its `exports`, and only when it lists it in its own `package.json`. `@vaultsync/core` SHALL depend on no other workspace package, and no package other than `@vaultsync/e2e` SHALL depend on `@vaultsync/server`, `@vaultsync/obsidian-plugin` or `@vaultsync/cli`.
+A package SHALL use another package only through that package's name and its `exports`, and only when it lists it in its own `package.json`. `@vaultsync/core` SHALL depend on no other workspace package, and no package other than `@vaultsync/e2e` SHALL depend on `@vaultsync/server`, `@vaultsync/obsidian-plugin` or `@vaultsync/headless-client`.
 
 #### Scenario: No path reaches into another package
 - **WHEN** the source of every package is searched for import specifiers

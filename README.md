@@ -164,7 +164,7 @@ The repository is a Yarn workspaces monorepo. Each part is a private package und
 | `packages/server` | `@vaultsync/server` | The NestJS server. Compiled to `dist/`. | core, dashboard |
 | `packages/dashboard` | `@vaultsync/dashboard` | The admin dashboard. Bundled to `dist/`. | nothing |
 | `packages/plugin` | `@vaultsync/obsidian-plugin` | The Obsidian plugin. Bundled to `dist/main.js`. | core |
-| `packages/cli` | `@vaultsync/cli` | The headless client. Runs from source. | core |
+| `packages/headless-client` | `@vaultsync/headless-client` | The headless client. Runs from source. | core |
 | `packages/e2e` | `@vaultsync/e2e` | The end-to-end tests. | core, server, plugin, cli |
 
 A package uses another only by its name (`@vaultsync/core/protocol`) and only when it lists it in its own `package.json`; third-party dependencies belong to the package that imports them.

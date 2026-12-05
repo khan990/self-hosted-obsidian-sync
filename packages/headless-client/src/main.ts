@@ -15,12 +15,12 @@ import { JsonStateStore, NodeFS } from '@vaultsync/core/nodefs';
 import { clientSection } from '@vaultsync/core/settings';
 
 const USAGE = `usage:
-  node packages/cli/src/main.ts login --url <server> --user <name> --dir <folder> [--device <name>]
+  node packages/headless-client/src/main.ts login --url <server> --user <name> --dir <folder> [--device <name>]
       sign in and save a device token in <folder>/.vaultsync/credentials.json
       (password from VAULTSYNC_PASSWORD, or asked for)
-  node packages/cli/src/main.ts --url <server> --vault <name> --dir <folder> [--device <name>]
+  node packages/headless-client/src/main.ts --url <server> --vault <name> --dir <folder> [--device <name>]
       sync <folder> with the vault, using the token saved by login or VAULTSYNC_DEVICE_TOKEN
-  node packages/cli/src/main.ts logout --dir <folder>
+  node packages/headless-client/src/main.ts logout --dir <folder>
       revoke the saved token and delete it
 
 Each option can also be set as a variable, in the environment or in a .env file in the
@@ -162,7 +162,7 @@ async function runLogin(values: Options): Promise<void> {
     console.log('Vaults you can sync:');
     const width = Math.max(...vaults.map((v) => v.name.length));
     for (const vault of vaults) console.log(`  ${vault.name.padEnd(width)}  ${vault.role}`);
-    console.log(`Start syncing with: node packages/cli/src/main.ts --url ${url} --vault <name> --dir ${values.dir}`);
+    console.log(`Start syncing with: node packages/headless-client/src/main.ts --url ${url} --vault <name> --dir ${values.dir}`);
   } catch (err) {
     console.error(`The list of vaults could not be read: ${describe(err, url)}`);
   }

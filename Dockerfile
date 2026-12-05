@@ -9,7 +9,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/server/package.json packages/server/
 COPY packages/dashboard/package.json packages/dashboard/
 COPY packages/plugin/package.json packages/plugin/
-COPY packages/cli/package.json packages/cli/
+COPY packages/headless-client/package.json packages/headless-client/
 COPY packages/e2e/package.json packages/e2e/
 RUN node .yarn/releases/yarn-*.cjs install --immutable
 COPY tsconfig.base.json ./
@@ -27,7 +27,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/server/package.json packages/server/
 COPY packages/dashboard/package.json packages/dashboard/
 COPY packages/plugin/package.json packages/plugin/
-COPY packages/cli/package.json packages/cli/
+COPY packages/headless-client/package.json packages/headless-client/
 COPY packages/e2e/package.json packages/e2e/
 RUN node .yarn/releases/yarn-*.cjs workspaces focus @vaultsync/server --production \
   && node .yarn/releases/yarn-*.cjs cache clean

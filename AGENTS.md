@@ -17,5 +17,5 @@ The current behaviour of the system is described in `openspec/specs/`. Read the 
 
 - The repository is a Yarn workspaces monorepo (`packages/*`). Use `yarn`, never `npm`; `yarn build`, `yarn typecheck` and `yarn test` run from the root. `packages/core` is compiled and the other packages use its `dist`, so rebuild it after changing it.
 
-- `openspec/config.yaml` holds the project context for planning: which surfaces need a migration plan, the data-safety rule, the erasable-syntax rule for `packages/core`, `packages/plugin` and `packages/cli`, and the rule that packages use each other only by name.
+- `openspec/config.yaml` holds the project context for planning: which surfaces need a migration plan, the data-safety rule, the erasable-syntax rule for `packages/core`, `packages/plugin` and `packages/headless-client`, and the rule that packages use each other only by name.
 - Sync behaviour is verified end to end in `packages/e2e/test/sync.test.ts` against a real server. A change to sync behaviour needs a test there.

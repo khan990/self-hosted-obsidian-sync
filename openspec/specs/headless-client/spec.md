@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A command-line client (`packages/cli/src/main.ts`) that keeps a plain folder in sync with a vault using the same engine as the plugin, without Obsidian. It is meant for a server-side mirror, for backups, and it is what the end-to-end tests use as simulated devices.
+A command-line client (`packages/headless-client/src/main.ts`) that keeps a plain folder in sync with a vault using the same engine as the plugin, without Obsidian. It is meant for a server-side mirror, for backups, and it is what the end-to-end tests use as simulated devices.
 
 ## Requirements
 

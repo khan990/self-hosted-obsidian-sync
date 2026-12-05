@@ -16,7 +16,7 @@
     "build:plugin": "yarn build:core && yarn workspace @vaultsync/obsidian-plugin build",
     "server": "yarn build:server && node packages/server/dist/main.js",
     "start": "node packages/server/dist/main.js",
-    "client": "yarn build:core && node packages/cli/src/main.ts",
+    "client": "yarn build:core && node packages/headless-client/src/main.ts",
     "typecheck": "yarn build:server && yarn workspaces foreach --all --exclude vaultsync run typecheck",
     "test": "yarn build:server && yarn workspace @vaultsync/e2e test",
     "env:check": "yarn build:core && node scripts/env-check.mjs",
