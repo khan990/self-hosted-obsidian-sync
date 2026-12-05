@@ -48,16 +48,16 @@ Groups 1 to 5 are the server and must be done in order. Groups 6 (dashboard) and
 
 ## 6. Dashboard
 
-- [ ] 6.1 Add the dashboard dev dependencies (React, React DOM, React Router, MUI with Emotion, TanStack Query, `@fontsource` packages for Inter, Inter Tight and IBM Plex Mono) and `tsconfig.dashboard.json`; exclude `src/dashboard` from the root `tsconfig.json`; add it to `npm run typecheck`
-- [ ] 6.2 Add the dashboard build to `esbuild.config.mjs` (hashed assets and a generated `index.html` in `dist/dashboard`) and the `build:dashboard` script
+- [x] 6.1 Add the dashboard dev dependencies (React, React DOM, React Router, MUI with Emotion, TanStack Query, `@fontsource` packages for Inter, Inter Tight and IBM Plex Mono) and `tsconfig.dashboard.json`; exclude `src/dashboard` from the root `tsconfig.json`; add it to `npm run typecheck`
+- [x] 6.2 Add the dashboard build to `esbuild.config.mjs` (hashed assets and a generated `index.html` in `dist/dashboard`) and the `build:dashboard` script
 - [x] 6.3 Serve `dist/dashboard` at `/admin` with `useStaticAssets` and a `Content-Security-Policy` header, answering 404 when the folder is missing
-- [ ] 6.4 Create the MUI theme from the Paper design (palette, typography, flat surfaces, hairline table borders), reading exact values from the Paper file
-- [ ] 6.5 Build the API client and the session handling (token in `sessionStorage`, bearer header, sign-in page, return to sign-in on 401, message for non-administrators)
-- [ ] 6.6 Build the app shell: sidebar navigation with counts, server status, hash routes for Overview, Clients, Users, Vaults
-- [ ] 6.7 Build the Overview page as designed: four figures, range selector with local-midnight "today", connected clients table, changes-by-user bars split by machine, vault list; poll every 5 seconds; empty states
-- [ ] 6.8 Build the Users page: list, create dialog, detail with per-machine and per-vault counts, devices with revoke, memberships, reset password, administrator and disabled switches, server errors shown in the form
-- [ ] 6.9 Build the Vaults page (list, members, add, change role, remove) and the Clients page (online and offline devices)
-- [ ] 6.10 Run the server with seeded data, open `/admin` in a browser, and compare the Overview page with the Paper artboard at 1440 by 900; check sign-in, range switching, user creation, device revocation and member changes by hand
+- [x] 6.4 Create the MUI theme from the Paper design (palette, typography, flat surfaces, hairline table borders), reading exact values from the Paper file
+- [x] 6.5 Build the API client and the session handling (token in `sessionStorage`, bearer header, sign-in page, return to sign-in on 401, message for non-administrators)
+- [x] 6.6 Build the app shell: sidebar navigation with counts, server status, hash routes for Overview, Clients, Users, Vaults
+- [x] 6.7 Build the Overview page as designed: four figures, range selector with local-midnight "today", connected clients table, changes-by-user bars split by machine, vault list; poll every 5 seconds; empty states
+- [x] 6.8 Build the Users page: list, create dialog, detail with per-machine and per-vault counts, devices with revoke, memberships, reset password, administrator and disabled switches, server errors shown in the form
+- [x] 6.9 Build the Vaults page (list, members, add, change role, remove) and the Clients page (online and offline devices)
+- [x] 6.10 Run the server with seeded data, open `/admin` in a browser, and compare the Overview page with the Paper artboard at 1440 by 900; check sign-in, range switching, user creation, device revocation and member changes by hand
 
 ## 7. Engine and shared client
 
