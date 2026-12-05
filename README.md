@@ -95,3 +95,7 @@ npm run typecheck
 - A UI for browsing and restoring old versions (the history is kept in `vaultsync.db` and the blob folder; after an hour, versions that were replaced within five minutes are removed).
 - Per-user accounts: one token grants access to every vault on the server.
 - Empty folders are not synced.
+
+## License
+
+[MIT](LICENSE)
