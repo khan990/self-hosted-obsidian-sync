@@ -8,7 +8,8 @@ Installing the plugin and publishing a release are covered in the [root README](
 
 | File | What it holds |
 | --- | --- |
-| `src/main.ts` | The plugin class and the settings tab. Also `ObsidianFS`, which adapts Obsidian's vault and editors to the engine, and `WorkerTimers`, which keeps timers running in background windows. |
+| `src/main.ts` | The plugin class and the settings tab. Also `ObsidianFS`, which adapts Obsidian's vault and editors to the engine. |
+| `src/timers.ts` | `BackgroundTimers`: the engine's timers, set both in a worker (which keeps its pace while Obsidian is in the background) and in the page (which works where a worker does not). |
 | `src/modals.ts` | The sign-in dialog, the vault picker, the merge confirmation and the first-sync progress dialog. |
 | `src/settings.ts` | The settings shape, the migration from 0.1 settings, and the decision whether joining a vault needs confirmation. |
 | `src/text.ts` | Wording and formatting: sizes, times, role labels, status bar text, error messages. |

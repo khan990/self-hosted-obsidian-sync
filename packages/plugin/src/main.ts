@@ -2,7 +2,7 @@ import { App, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, TF
 import { ApiError, createVault, logout } from '@vaultsync/core/api';
 import type { Session } from '@vaultsync/core/api';
 import { SyncEngine } from '@vaultsync/core/engine';
-import type { FileStat, StateStore, Status, SyncState, Timers, VaultFS } from '@vaultsync/core/engine';
+import type { FileStat, StateStore, Status, SyncState, VaultFS } from '@vaultsync/core/engine';
 import { decodeText, isTextPath } from '@vaultsync/core/merge';
 import { VAULT_RE } from '@vaultsync/core/protocol';
 import type { Role } from '@vaultsync/core/protocol';
@@ -22,68 +22,8 @@ import {
 } from './settings.ts';
 import type { Settings } from './settings.ts';
 import { injectStyles, removeStyles } from './styles.ts';
+import { BackgroundTimers } from './timers.ts';
 import { hostOf, isTokenRejected, isVaultRefused, roleLabel, statusSentence, statusText } from './text.ts';
-
-/**
- * Timers that run in a worker. Chromium slows timers in hidden or covered
- * windows to once a second and, after five minutes, to once a minute; worker
- * timers are exempt, so sync keeps its pace while Obsidian is in the background.
- */
-class WorkerTimers implements Timers {
-  private worker: Worker;
-  private callbacks = new Map<number, { fn: () => void; repeat: boolean }>();
-  private nextId = 1;
-
-  constructor() {
-    const source = `
-      const handles = new Map();
-      onmessage = (e) => {
-        const { op, id, ms } = e.data;
-        if (op === 'timeout') handles.set(id, setTimeout(() => { handles.delete(id); postMessage(id); }, ms));
-        else if (op === 'interval') handles.set(id, setInterval(() => postMessage(id), ms));
-        else { clearTimeout(handles.get(id)); clearInterval(handles.get(id)); handles.delete(id); }
-      };`;
-    const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-    this.worker = new Worker(url);
-    URL.revokeObjectURL(url);
-    this.worker.onmessage = (e: MessageEvent<number>) => {
-      const entry = this.callbacks.get(e.data);
-      if (!entry) return;
-      if (!entry.repeat) this.callbacks.delete(e.data);
-      entry.fn();
-    };
-  }
-
-  private add(op: 'timeout' | 'interval', fn: () => void, ms: number): number {
-    const id = this.nextId++;
-    this.callbacks.set(id, { fn, repeat: op === 'interval' });
-    this.worker.postMessage({ op, id, ms });
-    return id;
-  }
-
-  setTimeout(fn: () => void, ms: number): unknown {
-    return this.add('timeout', fn, ms);
-  }
-
-  setInterval(fn: () => void, ms: number): unknown {
-    return this.add('interval', fn, ms);
-  }
-
-  clearTimeout(handle: unknown): void {
-    if (typeof handle !== 'number') return;
-    this.callbacks.delete(handle);
-    this.worker.postMessage({ op: 'clear', id: handle });
-  }
-
-  clearInterval(handle: unknown): void {
-    this.clearTimeout(handle);
-  }
-
-  dispose(): void {
-    this.worker.terminate();
-    this.callbacks.clear();
-  }
-}
 
 /**
  * Desktop only: ask Electron not to slow this window down while it is hidden.
@@ -280,7 +220,7 @@ export default class VaultSyncPlugin extends Plugin implements Host {
   counts: DayCounts = countsFor(null, new Date());
   private engine: SyncEngine | null = null;
   private unsaved: Unsaved = new Map();
-  private timers: WorkerTimers | null = null;
+  private timers: BackgroundTimers | null = null;
   private throttlingDisabled = false;
   private statusEl: HTMLElement | null = null;
   private listeners = new Set<() => void>();
@@ -557,11 +497,8 @@ export default class VaultSyncPlugin extends Plugin implements Host {
       save: (state) => adapter.write(stateFile, JSON.stringify(state)),
     };
     if (s.background) {
-      try {
-        this.timers = new WorkerTimers();
-      } catch (err) {
-        console.warn('[VaultSync] worker timers unavailable, using normal timers', err);
-      }
+      // Never fails: where a worker is not to be had, these are ordinary timers.
+      this.timers = new BackgroundTimers();
     }
     const tracker = new ActivityTracker((direction, n) => this.count(direction, n));
     const engine: SyncEngine = new SyncEngine({

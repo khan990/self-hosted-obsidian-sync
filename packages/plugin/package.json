@@ -8,7 +8,8 @@
   "exports": {
     "./settings": "./src/settings.ts",
     "./text": "./src/text.ts",
-    "./activity": "./src/activity.ts"
+    "./activity": "./src/activity.ts",
+    "./timers": "./src/timers.ts"
   },
   "scripts": {
     "build": "node esbuild.config.mjs",

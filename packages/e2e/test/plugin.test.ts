@@ -20,6 +20,8 @@ import {
   platformName,
 } from '@vaultsync/obsidian-plugin/settings';
 import type { Settings } from '@vaultsync/obsidian-plugin/settings';
+import { BackgroundTimers } from '@vaultsync/obsidian-plugin/timers';
+import type { TimerWorker } from '@vaultsync/obsidian-plugin/timers';
 import {
   createVaultMessage,
   formatBytes,
@@ -376,4 +378,97 @@ test('a merge counts as one change received and one sent', async () => {
   await waitFor('the merge is counted both ways', () => b.counts.received === 2 && b.counts.sent === 1, 4000);
   await b.engine.stop();
   assert.deepEqual(b.counts, { sent: 1, received: 2 });
+});
+
+// ---------------------------------------------------------------- timers
+
+/** A worker that was created without complaint and never does anything, as some WebViews give. */
+function silentWorker(): TimerWorker & { messages: unknown[] } {
+  return { messages: [], onmessage: null, postMessage(message) { this.messages.push(message); }, terminate() {} };
+}
+
+/** A worker that times as a real one does. */
+function promptWorker(): TimerWorker {
+  const handles = new Map<number, ReturnType<typeof setTimeout>>();
+  const worker: TimerWorker = {
+    onmessage: null,
+    postMessage(message) {
+      const { op, id, ms } = message as { op: string; id: number; ms: number };
+      const report = () => worker.onmessage?.({ data: id });
+      if (op === 'timeout') handles.set(id, setTimeout(report, ms));
+      else if (op === 'interval') handles.set(id, setInterval(report, ms));
+      else {
+        clearTimeout(handles.get(id));
+        clearInterval(handles.get(id));
+      }
+    },
+    terminate() {
+      for (const handle of handles.values()) clearTimeout(handle);
+    },
+  };
+  return worker;
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('timers still fire when the worker never answers, or cannot be made at all', async () => {
+  for (const make of [() => silentWorker(), () => null, () => { throw new Error('workers are not allowed here'); }]) {
+    const timers = new BackgroundTimers(make);
+    let once = 0;
+    let ticks = 0;
+    let cleared = 0;
+    timers.setTimeout(() => once++, 20);
+    const interval = timers.setInterval(() => ticks++, 20);
+    timers.clearTimeout(timers.setTimeout(() => cleared++, 20));
+    await pause(130);
+    timers.clearInterval(interval);
+    const seen = ticks;
+    await pause(60);
+    assert.equal(once, 1);
+    assert.ok(seen >= 3, `${seen} ticks`);
+    assert.equal(ticks, seen, 'a cleared interval stops');
+    assert.equal(cleared, 0, 'a cleared timeout never fires');
+    timers.dispose();
+  }
+});
+
+test('with a working worker each timer still fires once, not twice', async () => {
+  const timers = new BackgroundTimers(promptWorker);
+  let once = 0;
+  let ticks = 0;
+  timers.setTimeout(() => once++, 20);
+  const interval = timers.setInterval(() => ticks++, 40);
+  await pause(230);
+  timers.clearInterval(interval);
+  assert.equal(once, 1);
+  assert.ok(ticks >= 4 && ticks <= 6, `${ticks} ticks in 230 ms at 40 ms`);
+  timers.dispose();
+});
+
+test('typing reaches another device at once even where the background worker is dead', async () => {
+  const b = await h.device('b', 'dead-worker', url);
+  const timers = new BackgroundTimers(() => silentWorker());
+  const dir = nodePath.join(h.root, 'dead-worker-tablet');
+  await fsp.mkdir(dir, { recursive: true });
+  const token = await h.signIn(url, 'tester', 'dead-worker-tablet');
+  const engine = new SyncEngine({
+    url,
+    token,
+    vault: 'dead-worker',
+    device: 'dead-worker-tablet',
+    fs: new NodeFS(dir),
+    store: new JsonStateStore(nodePath.join(dir, '.vaultsync', 'state.json')),
+    timers,
+  });
+  h.engines.push(engine);
+  await engine.start();
+  await engine.idle();
+
+  // As the plugin does on a keystroke: the text changed, the engine is told, nothing else is done.
+  await fsp.writeFile(nodePath.join(dir, 'note.md'), 'typed on the tablet\n');
+  const typed = Date.now();
+  engine.notifyLocal('note.md');
+  await waitFor('the text to reach the other device', async () => (await b.read('note.md')) === 'typed on the tablet\n', 3000);
+  assert.ok(Date.now() - typed < 1500, 'without waiting for a reconnect');
+  timers.dispose();
 });
