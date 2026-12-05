@@ -1,4 +1,4 @@
-// The headless client as a user runs it: `node packages/cli/src/main.ts ...` against a
+// The headless client as a user runs it: `node packages/headless-client/src/main.ts ...` against a
 // real server.
 
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { PASSWORD, api, createHarness, waitFor } from './helpers.ts';
 import type { Harness } from './helpers.ts';
 
-const CLI = fileURLToPath(import.meta.resolve('@vaultsync/cli/main'));
+const CLI = fileURLToPath(import.meta.resolve('@vaultsync/headless-client/main'));
 
 let h: Harness;
 let url: string;

@@ -34,7 +34,7 @@ flowchart LR
 
     subgraph DeviceB["Device (headless folder)"]
         EB["SyncEngine"]
-        CB["CLI + file watcher<br/>packages/cli/src/main.ts"]
+        CB["CLI + file watcher<br/>packages/headless-client/src/main.ts"]
         FB["NodeFS<br/>packages/core/src/nodefs.ts"]
         CB <--> EB
         EB <--> FB
@@ -52,7 +52,7 @@ flowchart LR
 | Sync engine | `packages/core/src/engine.ts` | All client-side sync logic. Knows nothing about Obsidian or Node. |
 | Merge | `packages/core/src/merge.ts` | Line-based three-way merge for `.md`, `.markdown` and `.txt`. |
 | Obsidian plugin | `packages/plugin/src/main.ts` | Adapts the vault API to the engine, forwards file events, settings, status bar. |
-| Headless client | `packages/cli/src/main.ts`, `packages/core/src/nodefs.ts` | The same engine over a plain folder. Also used by the tests. |
+| Headless client | `packages/headless-client/src/main.ts`, `packages/core/src/nodefs.ts` | The same engine over a plain folder. Also used by the tests. |
 | Server bootstrap | `packages/server/src/main.ts`, `server.ts`, `app.module.ts` | Creates the NestJS application and lists its modules. |
 | Sync gateway | `packages/server/src/sync/sync.gateway.ts` | The WebSocket: `hello`, `push`, change fan-out, heartbeat. |
 | Rooms | `packages/server/src/sync/rooms.service.ts` | Which devices are connected and which vault each has joined. |

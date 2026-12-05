@@ -33,7 +33,7 @@ import type { Harness } from './helpers.ts';
 
 const REPO = nodePath.join(nodePath.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const SERVER_MAIN = nodePath.join(nodePath.dirname(fileURLToPath(import.meta.resolve('@vaultsync/server'))), 'main.js');
-const CLIENT_MAIN = fileURLToPath(import.meta.resolve('@vaultsync/cli/main'));
+const CLIENT_MAIN = fileURLToPath(import.meta.resolve('@vaultsync/headless-client/main'));
 const CHECK = nodePath.join(REPO, 'scripts', 'env-check.mjs');
 
 let h: Harness;

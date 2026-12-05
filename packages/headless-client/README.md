@@ -1,4 +1,4 @@
-# @vaultsync/cli
+# @vaultsync/headless-client
 
 The headless client: it keeps a plain folder in sync with a vault, using the same engine as the Obsidian plugin, without Obsidian. It is meant for a server-side mirror, for backups, and for machines that have no Obsidian.
 
@@ -33,6 +33,10 @@ yarn client logout --dir /path/to/folder
 
 Variables can be set in the environment or in a `.env` file in the folder the client is started from (the repository root, for `yarn client`). With the five option variables in `.env`, `yarn client login` and `yarn client` need no options. See [`.env.example`](../../.env.example).
 
+## Developing
+
+`yarn dev:client <arguments>` runs the client with the same arguments and variables as `yarn client`, and restarts it whenever its source or the compiled `core` changes.
+
 ## What it keeps in the folder
 
 Both files live in `.vaultsync/` inside the synced folder. Names starting with a dot are never synced, so neither reaches the server.
@@ -49,8 +53,8 @@ Both files live in `.vaultsync/` inside the synced folder. Names starting with a
 - **Hidden files and folders are skipped**, in both directions.
 - **Files are replaced atomically:** a received file is written to a temporary file and renamed into place.
 - **In a vault where you are a reader**, the folder receives changes and sends none. Local edits stay local and are never reverted.
-- **It is tested end to end** in [`packages/e2e/test/cli.test.ts`](../e2e/test/cli.test.ts), which spawns this program against a real server.
+- **It is tested end to end** in [`packages/e2e/test/headless-client.test.ts`](../e2e/test/headless-client.test.ts), which spawns this program against a real server.
 
 ```sh
-yarn workspace @vaultsync/cli typecheck
+yarn workspace @vaultsync/headless-client typecheck
 ```

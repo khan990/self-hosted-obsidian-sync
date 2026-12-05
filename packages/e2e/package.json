@@ -7,11 +7,12 @@
   "description": "End-to-end tests: a real server with simulated devices",
   "scripts": {
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:dev": "node --test --test-concurrency=1 test/dev/*.test.ts"
   },
   "dependencies": {
-    "@vaultsync/cli": "workspace:*",
     "@vaultsync/core": "workspace:*",
+    "@vaultsync/headless-client": "workspace:*",
     "@vaultsync/obsidian-plugin": "workspace:*",
     "@vaultsync/server": "workspace:*"
   },

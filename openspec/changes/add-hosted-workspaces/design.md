@@ -12,7 +12,7 @@ Facts about the image, from its documentation (docs.linuxserver.io/images/docker
 - `/config` is the user's home directory and the only volume. `shm_size: "1gb"` is required. `PUID`, `PGID` and `TZ` are the standard settings. Images exist for x86-64 and arm64. A GPU is optional.
 - Subfolder proxying and lockdown settings are covered in the separate Selkies documentation, which was not read for this design.
 
-Constraints from the project: the wire protocol and data directory are compatibility surfaces; `packages/core/src`, `packages/plugin/src` and `packages/cli/src` use erasable syntax only (this change does not touch them).
+Constraints from the project: the wire protocol and data directory are compatibility surfaces; `packages/core/src`, `packages/plugin/src` and `packages/headless-client/src` use erasable syntax only (this change does not touch them).
 
 ## Goals / Non-Goals
 

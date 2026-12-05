@@ -13,7 +13,7 @@ context: |
   servers must keep working with each other.
   Data safety comes first: a change must never make sync discard content or
   delete files it was not asked to delete (specs/sync-safety, specs/conflict-resolution).
-  packages/plugin and packages/cli bundle or run straight from TypeScript source,
+  packages/plugin and packages/headless-client bundle or run straight from TypeScript source,
   and packages/core keeps the same style, so all three may use only erasable
   syntax (no decorators, enums or parameter properties). Only packages/server may
   use NestJS decorators. packages/core is compiled to dist and the other packages

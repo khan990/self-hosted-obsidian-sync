@@ -1022,18 +1022,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@vaultsync/cli@workspace:*, @vaultsync/cli@workspace:packages/cli":
-  version: 0.0.0-use.local
-  resolution: "@vaultsync/cli@workspace:packages/cli"
-  dependencies:
-    "@types/node": "npm:^24.0.0"
-    "@vaultsync/core": "workspace:*"
-    typescript: "npm:^5.8.0"
-  bin:
-    vaultsync: ./src/main.ts
-  languageName: unknown
-  linkType: soft
-
 "@vaultsync/core@workspace:*, @vaultsync/core@workspace:packages/core":
   version: 0.0.0-use.local
   resolution: "@vaultsync/core@workspace:packages/core"
@@ -1070,11 +1058,23 @@ __metadata:
   resolution: "@vaultsync/e2e@workspace:packages/e2e"
   dependencies:
     "@types/node": "npm:^24.0.0"
-    "@vaultsync/cli": "workspace:*"
     "@vaultsync/core": "workspace:*"
+    "@vaultsync/headless-client": "workspace:*"
     "@vaultsync/obsidian-plugin": "workspace:*"
     "@vaultsync/server": "workspace:*"
     typescript: "npm:^5.8.0"
+  languageName: unknown
+  linkType: soft
+
+"@vaultsync/headless-client@workspace:*, @vaultsync/headless-client@workspace:packages/headless-client":
+  version: 0.0.0-use.local
+  resolution: "@vaultsync/headless-client@workspace:packages/headless-client"
+  dependencies:
+    "@types/node": "npm:^24.0.0"
+    "@vaultsync/core": "workspace:*"
+    typescript: "npm:^5.8.0"
+  bin:
+    vaultsync: ./src/main.ts
   languageName: unknown
   linkType: soft
 
