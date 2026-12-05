@@ -5,48 +5,25 @@
   "license": "MIT",
   "type": "module",
   "description": "Self-hosted realtime sync for Obsidian vaults",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "build:server": "tsc -p tsconfig.server.json",
-    "server": "npm run build:server && node dist/server/main.js",
-    "start": "node dist/server/main.js",
-    "client": "node src/cli/main.ts",
-    "build:plugin": "node esbuild.config.mjs",
-    "build:dashboard": "node esbuild.config.mjs dashboard",
-    "release": "standard-version",
-    "typecheck": "npm run build:server && tsc --noEmit && tsc --noEmit -p tsconfig.dashboard.json",
-    "pretest": "npm run build:server",
-    "test": "node --test test/*.test.ts"
-  },
-  "dependencies": {
-    "@nestjs/common": "^12.6.3",
-    "@nestjs/core": "^12.6.3",
-    "@nestjs/platform-express": "^12.6.3",
-    "@nestjs/platform-ws": "^12.6.3",
-    "@nestjs/websockets": "^12.6.3",
-    "node-diff3": "^3.1.2",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2",
-    "ws": "^8.18.0"
+    "build": "yarn workspaces foreach --all --topological --exclude vaultsync run build",
+    "build:core": "yarn workspace @vaultsync/core build",
+    "build:server": "yarn build:core && yarn workspace @vaultsync/server build",
+    "build:dashboard": "yarn workspace @vaultsync/dashboard build",
+    "build:plugin": "yarn build:core && yarn workspace @vaultsync/obsidian-plugin build",
+    "server": "yarn build:server && node packages/server/dist/main.js",
+    "start": "node packages/server/dist/main.js",
+    "client": "yarn build:core && node packages/cli/src/main.ts",
+    "typecheck": "yarn build:server && yarn workspaces foreach --all --exclude vaultsync run typecheck",
+    "test": "yarn build:server && yarn workspace @vaultsync/e2e test",
+    "release": "standard-version"
   },
   "devDependencies": {
-    "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.1",
-    "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@fontsource/inter": "^5.3.0",
-    "@fontsource/inter-tight": "^5.3.0",
-    "@mui/material": "^9.6.0",
-    "@tanstack/react-query": "^5.108.4",
-    "@types/express": "^5.0.6",
-    "@types/node": "^24.0.0",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@types/ws": "^8.5.13",
-    "esbuild": "^0.25.0",
-    "obsidian": "^1.8.7",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-router": "^8.5.3",
     "standard-version": "^9.5.0",
     "typescript": "^5.8.0"
-  }
+  },
+  "packageManager": "yarn@4.19.0"
 }

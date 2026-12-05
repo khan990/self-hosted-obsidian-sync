@@ -35,8 +35,8 @@ Not included in this change, although hinted at in the designs: opening a note b
 
 - **Depends on `add-user-accounts`.** Sign-in, tokens, roles, `GET /api/vaults` and `POST /api/vaults` come from that change. This change cannot be applied before it.
 - **Independent of `add-hosted-workspaces`.** That change streams the real Obsidian and costs a container per user; this one is a light editor with fewer features. A server can offer either, both or neither.
-- **Shared core** (`src/core`): new `remote-vault.ts` (erasable TypeScript, runs in browsers and Node); `conflictPath` is exported from `engine.ts`. `SyncEngine` behaviour is unchanged.
-- **Server** (`src/server`): `SearchModule` (`GET /api/vaults/:vault/search`), `GET /api/vaults/:vault/clients`, the `editor` token kind in `DevicesService`, and `useStaticAssets` for `/app`.
+- **Shared core** (`packages/core/src`): new `remote-vault.ts` (erasable TypeScript, runs in browsers and Node); `conflictPath` is exported from `engine.ts`. `SyncEngine` behaviour is unchanged.
+- **Server** (`packages/server/src`): `SearchModule` (`GET /api/vaults/:vault/search`), `GET /api/vaults/:vault/clients`, the `editor` token kind in `DevicesService`, and `useStaticAssets` for `/app`.
 - **Web** (`src/web`, new): the Next.js application, statically exported to `dist/web`.
 - **Wire protocol and data directory**: unchanged. No new message, no new table or column.
 - **Dependencies** (dev, bundled into the editor): `next`, `react`, `react-dom`, `@mui/material`, `@mui/material-nextjs`, `@emotion/react`, `@emotion/styled`, `@tanstack/react-query`, `codemirror` with `@codemirror/lang-markdown`, `react-markdown`, `remark-gfm`, `@excalidraw/excalidraw`, `lz-string`, `@fontsource` packages for Inter, Inter Tight, IBM Plex Mono and Source Serif 4. No new server runtime dependency.

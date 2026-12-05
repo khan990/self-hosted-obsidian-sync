@@ -2,3 +2,8 @@ node_modules/
 dist/
 data/
 .claude/worktrees/
+
+# Yarn: keep the pinned release, ignore its caches and state
+.yarn/*
+!.yarn/releases
+.pnp.*

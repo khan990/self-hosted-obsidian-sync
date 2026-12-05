@@ -26,7 +26,7 @@ Nothing changes for an installation that does not enable the profile. No wire pr
 ## Impact
 
 - **Depends on `add-user-accounts`.** Sign-in, device tokens with expiry and revocation, sign-in throttling and the `devices` table come from that change. This change cannot be applied before it.
-- **Server** (`src/server`): a new `WorkspaceModule` (session controller, verification controller, sign-in page) registered only when a workspace origin is configured; `ServerOptions` and `ServerConfig` gain `workspaceOrigin`; `main.ts` reads `VAULTSYNC_WORKSPACE_ORIGIN`; `DevicesService` issues and resolves tokens of kind `workspace`.
+- **Server** (`packages/server/src`): a new `WorkspaceModule` (session controller, verification controller, sign-in page) registered only when a workspace origin is configured; `ServerOptions` and `ServerConfig` gain `workspaceOrigin`; `main.ts` reads `VAULTSYNC_WORKSPACE_ORIGIN`; `DevicesService` issues and resolves tokens of kind `workspace`.
 - **Data directory**: no schema change. Workspace sessions are rows in the existing `devices` table with a new `kind` value, which an older server ignores.
 - **Repository root**: `compose.yaml`, `deploy/Caddyfile`, `deploy/workspace-error.html`, `.env.example`, `scripts/workspaces.mjs`, and `compose.workspaces.yaml` (generated, git-ignored).
 - **Dependencies**: no new npm dependency. Two container images at run time, only with the profile on: `caddy` and `lscr.io/linuxserver/obsidian`.

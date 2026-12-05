@@ -1,16 +1,16 @@
 ## Context
 
-VaultSync has a NestJS server, an Obsidian plugin and a headless client, all sharing `src/core`. The `add-user-accounts` change (planned, not yet applied) adds accounts, device tokens with a `kind` and optional expiry, roles per vault (owner, editor, reader), `GET /api/vaults`, `POST /api/vaults`, an admin API and a React + MUI dashboard bundled by esbuild and served at `/admin`. This design assumes that change is applied first.
+VaultSync has a NestJS server, an Obsidian plugin and a headless client, all sharing `packages/core/src`. The `add-user-accounts` change (planned, not yet applied) adds accounts, device tokens with a `kind` and optional expiry, roles per vault (owner, editor, reader), `GET /api/vaults`, `POST /api/vaults`, an admin API and a React + MUI dashboard bundled by esbuild and served at `/admin`. This design assumes that change is applied first.
 
 The project owner asked for a minimal web editor in Next.js and MUI, matching three Paper designs in the file "obsidian sync server": "Editor / 1 Note", "Editor / 2 Drawing" and "Editor / 3 Quick open". Required features: a Markdown editor, Excalidraw, document search, document navigation, vault navigation for the signed-in user's vaults, and what the designs show.
 
 What exists and can be reused, from reading the code:
 
 - The server already exposes everything needed to read and write a vault without a local copy: `hello` with `since: 0` returns every head (path, hash, size, mtime, device); `GET /v/<vault>/blob/<hash>` returns contents; `push` replaces a head only when it names the current one and otherwise answers `reject: conflict` with the current head; `change` messages announce every accepted change with the device that made it.
-- `src/core/merge.ts` (`mergeText`, `decodeText`, `isTextPath`), `src/core/hash.ts` (`sha256` on WebCrypto) and `src/core/protocol.ts` run in a browser unchanged.
+- `packages/core/src/merge.ts` (`mergeText`, `decodeText`, `isTextPath`), `packages/core/src/hash.ts` (`sha256` on WebCrypto) and `packages/core/src/protocol.ts` run in a browser unchanged.
 - `SyncEngine` assumes a complete local copy: its scan treats a tracked file that is missing locally as deleted. It must not be pointed at a partial copy.
 
-Constraints: the wire protocol and the data directory are compatibility surfaces; data safety comes first; `src/core` may use only erasable TypeScript; sync behaviour needs end-to-end tests in `test/sync.test.ts`.
+Constraints: the wire protocol and the data directory are compatibility surfaces; data safety comes first; `packages/core/src` may use only erasable TypeScript; sync behaviour needs end-to-end tests in `packages/e2e/test/sync.test.ts`.
 
 ## Goals / Non-Goals
 
@@ -48,7 +48,7 @@ The editor is a client application: it holds a WebSocket, CodeMirror and Excalid
 
 ### D2. No vault copy in the browser: a "remote vault" client in the shared core
 
-`src/core/remote-vault.ts` adds `RemoteVault`, a client for working on a vault that is not stored locally:
+`packages/core/src/remote-vault.ts` adds `RemoteVault`, a client for working on a vault that is not stored locally:
 
 - **Connect:** `hello` with `epoch: null, since: 0`; the `welcome` gives every head, which is the file list. It keeps a map of path to head and applies each `change` to it. On reconnect it does the same again and reports which paths changed meanwhile.
 - **Read:** fetch the blob for a path's head hash, verify it against the hash, return bytes and the hash.
@@ -59,7 +59,7 @@ The editor is a client application: it holds a WebSocket, CodeMirror and Excalid
 
 It never scans, never infers deletions and keeps no persistent state, so the mass-delete and epoch rules of the engine do not arise: it only ever pushes what the user explicitly did, each time naming the version it saw.
 
-It is written in erasable TypeScript in `src/core`, so the end-to-end tests drive it in Node against a real server beside `SyncEngine` devices, which is where the safety properties are proved.
+It is written in erasable TypeScript in `packages/core/src`, so the end-to-end tests drive it in Node against a real server beside `SyncEngine` devices, which is where the safety properties are proved.
 
 *Alternatives considered:* running `SyncEngine` over IndexedDB. Rejected: the first open would download the whole vault, attachments included, and leave it on a borrowed computer; and the engine's scan makes a partial copy dangerous. A REST file API on the server: rejected, it would duplicate what the protocol already does and bypass the tested push path.
 
@@ -142,7 +142,7 @@ The MUI theme that carries the Paper palette and typography is defined for the d
 
 ### D13. Build and layout
 
-- `src/web/` holds `next.config.mjs`, `tsconfig.json`, `app/` (the two pages and the layout), `components/`, and `lib/`. The root `tsconfig.json` excludes it, as it does `src/server`.
+- `src/web/` holds `next.config.mjs`, `tsconfig.json`, `app/` (the two pages and the layout), `components/`, and `lib/`. The root `tsconfig.json` excludes it, as it does `packages/server/src`.
 - Scripts: `build:web` (`next build src/web`, then copy the export to `dist/web`), `dev:web` (Next's dev server with `/api`, `/v` and `/ws` proxied to a local VaultSync server through rewrites that apply in development only).
 - The Dockerfile's build stage runs `build:web` and the runtime stage copies `dist/web`.
 - The editor is served with a `Content-Security-Policy` limited to its own origin, with the allowances Excalidraw and MUI need (inline styles, `blob:` and `data:` images, `wasm-unsafe-eval` if Excalidraw requires it), set from what the first working build actually needs.
@@ -153,7 +153,7 @@ The MUI theme that carries the Paper palette and typography is defined for the d
 - [A drawing edited in two places at once produces a conflict copy rather than a merge] → Same behaviour as any non-text file today; the copy is visible in the tree with a conflict label.
 - [Content search scans every note on each query] → Limits on query length, file size, results and time; debounced in the client; replaceable by an index behind the same endpoint.
 - [Autosave every 150 ms creates many versions] → Already true of the plugin; hourly compaction exists for exactly this.
-- [Next.js importing `src/core/*.ts` with explicit `.ts` extensions, and static export with a base path, may need configuration] → Task 4.1 is a spike that proves the build and the import path before any feature work.
+- [Next.js importing `packages/core/src/*.ts` with explicit `.ts` extensions, and static export with a base path, may need configuration] → Task 4.1 is a spike that proves the build and the import path before any feature work.
 - [Next.js, MUI, CodeMirror and Excalidraw make a large bundle] → Excalidraw is loaded only when a drawing or a drawing preview is shown (dynamic import); the editor is not part of the plugin bundle.
 - [A token in `sessionStorage` can be read by script on the origin] → Only bundled first-party code runs there, the CSP allows no external scripts, note HTML is never rendered, and the session expires after 12 hours.
 - [Large vaults: a `welcome` with every head is big] → One message of roughly 150 bytes per file; ten thousand files is about 1.5 MB, which exceeds nothing on the server side but is noted as the practical ceiling for this editor.

@@ -18,15 +18,15 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the internals, with flow charts.
 
 ## Server
 
-The server is a [NestJS](https://nestjs.com) application. Requires Node 24 or newer.
+The server is a [NestJS](https://nestjs.com) application. Requires Node 24 or newer and [Yarn](https://yarnpkg.com); the exact Yarn release is pinned in the repository, so any installed `yarn` runs the right one. Use `yarn`, not `npm`, to install.
 
 ```sh
-npm ci
-npm run build:dashboard
-VAULTSYNC_ADMIN_PASSWORD='a-long-password' VAULTSYNC_DATA=./data PORT=8787 npm run server
+yarn install
+yarn build:dashboard
+VAULTSYNC_ADMIN_PASSWORD='a-long-password' VAULTSYNC_DATA=./data PORT=8787 yarn server
 ```
 
-`npm run server` compiles the server into `dist/` and starts it. To start an already compiled server without rebuilding, use `npm start`. `npm run build:dashboard` builds the admin dashboard into `dist/dashboard`; without it the server runs normally and `/admin` answers 404.
+`yarn server` compiles the server into `packages/server/dist/` and starts it. To start an already compiled server without rebuilding, use `yarn start`. `yarn build:dashboard` builds the admin dashboard into `packages/dashboard/dist`; without it the server runs normally and `/admin` answers 404.
 
 Or with Docker, which builds both:
 
@@ -87,22 +87,22 @@ BRAT downloads `main.js` and `manifest.json` from the assets of a GitHub release
 1. Bump the version and update `CHANGELOG.md` with [standard-version](https://github.com/conventional-changelog/standard-version):
 
    ```sh
-   npm run release                      # the very first time: npm run release -- --first-release
+   yarn release                      # the very first time: yarn release --first-release
    ```
 
-   It reads the commits since the last tag, picks the next version, writes it to `package.json`, `package-lock.json` and `src/plugin/manifest.json`, adds the new section to `CHANGELOG.md`, commits and creates a tag equal to the version number (no `v` prefix, which is what BRAT expects). To choose the version yourself: `npm run release -- --release-as 1.0.0`.
+   It reads the commits since the last tag, picks the next version, writes it to the root `package.json`, the `package.json` of every package and `packages/plugin/manifest.json`, adds the new section to `CHANGELOG.md`, commits and creates a tag equal to the version number (no `v` prefix, which is what BRAT expects). To choose the version yourself: `yarn release --release-as 1.0.0`.
 
 2. Build the plugin, so the built `manifest.json` carries the new version:
 
    ```sh
-   npm run build:plugin
+   yarn build:plugin
    ```
 
 3. Push the commit and tag, then create the GitHub release from that tag, attaching the two built files:
 
    ```sh
    git push --follow-tags origin main
-   gh release create 0.1.0 dist/plugin/main.js dist/plugin/manifest.json --title 0.1.0 --notes "See CHANGELOG.md"
+   gh release create 0.1.0 packages/plugin/dist/main.js packages/plugin/dist/manifest.json --title 0.1.0 --notes "See CHANGELOG.md"
    ```
 
 The repository must be public, and the release must not be a draft.
@@ -112,10 +112,10 @@ The changelog is built from commit messages, so write them as [Conventional Comm
 ### Install by hand
 
 ```sh
-npm run build:plugin
+yarn build:plugin
 ```
 
-Copy `dist/plugin/main.js` and `dist/plugin/manifest.json` into `<vault>/.obsidian/plugins/vaultsync/`, enable the plugin, then choose "Sign in" in its settings and pick a vault, as described above.
+Copy `packages/plugin/dist/main.js` and `packages/plugin/dist/manifest.json` into `<vault>/.obsidian/plugins/vaultsync/`, enable the plugin, then choose "Sign in" in its settings and pick a vault, as described above.
 
 ## Headless client
 
@@ -123,25 +123,43 @@ Keeps a plain folder in sync, for a server-side mirror or backups:
 
 ```sh
 # Once: sign in. Asks for the password (or reads VAULTSYNC_PASSWORD) and lists your vaults.
-npm run client -- login --url https://sync.example.com --user mira --dir /path/to/folder
+yarn client login --url https://sync.example.com --user mira --dir /path/to/folder
 # Then run the mirror.
-npm run client -- --url https://sync.example.com --vault notes --dir /path/to/folder
+yarn client --url https://sync.example.com --vault notes --dir /path/to/folder
 # To sign this folder out again:
-npm run client -- logout --dir /path/to/folder
+yarn client logout --dir /path/to/folder
 ```
 
 `login` saves a device token (never the password) in `.vaultsync/credentials.json` inside the folder, readable only by you. Where a file is impractical, pass the token in `VAULTSYNC_DEVICE_TOKEN` instead.
 
 ## Development
 
+The repository is a Yarn workspaces monorepo. Each part is a private package under `packages/`:
+
+| Directory | Package | What it is | Uses |
+| --- | --- | --- | --- |
+| `packages/core` | `@vaultsync/core` | The sync engine, the wire protocol and the API client. Compiled to `dist/`. | nothing |
+| `packages/server` | `@vaultsync/server` | The NestJS server. Compiled to `dist/`. | core, dashboard |
+| `packages/dashboard` | `@vaultsync/dashboard` | The admin dashboard. Bundled to `dist/`. | nothing |
+| `packages/plugin` | `@vaultsync/obsidian-plugin` | The Obsidian plugin. Bundled to `dist/main.js`. | core |
+| `packages/cli` | `@vaultsync/cli` | The headless client. Runs from source. | core |
+| `packages/e2e` | `@vaultsync/e2e` | The end-to-end tests. | core, server, plugin, cli |
+
+A package uses another only by its name (`@vaultsync/core/protocol`) and only when it lists it in its own `package.json`; third-party dependencies belong to the package that imports them.
+
 ```sh
-npm test          # end-to-end tests: real server, two or more simulated devices
-npm run typecheck
-npm run build:server   # compile the server only (tests and typecheck do this themselves)
-npm run build:dashboard   # bundle the admin dashboard into dist/dashboard
+yarn install       # once after cloning
+yarn build         # every package, in dependency order
+yarn test          # end-to-end tests: real server, two or more simulated devices
+yarn typecheck     # every package
+yarn build:server      # core and the server only (test and typecheck do this themselves)
+yarn build:dashboard   # bundle the admin dashboard into packages/dashboard/dist
+yarn build:plugin      # bundle the plugin into packages/plugin/dist
 ```
 
-The server is laid out as NestJS modules under `src/server/`, one folder per concern:
+The core is compiled, and the other packages use its compiled output, so after changing something in `packages/core` rebuild it (`yarn build:core`, or any of the commands above that do) before running the client or the plugin build by hand.
+
+The server is laid out as NestJS modules under `packages/server/src/`, one folder per concern:
 
 | Folder | What it holds |
 | --- | --- |
@@ -157,9 +175,9 @@ The server is laid out as NestJS modules under `src/server/`, one folder per con
 | `config/` | The server's settings, injectable everywhere as `ServerConfig`. |
 | `health/` | `/health`. |
 
-To add a feature, add a folder with its own module and list it in `src/server/app.module.ts`. Server code uses decorators, so unlike the plugin and the headless client it cannot run straight from the `.ts` files.
+To add a feature, add a folder with its own module and list it in `packages/server/src/app.module.ts`. Server code uses decorators, so unlike the plugin and the headless client it cannot run straight from the `.ts` files.
 
-The dashboard lives in `src/dashboard/` (React, MUI, TanStack Query) and is bundled by esbuild; the server serves the result as static files.
+The dashboard lives in `packages/dashboard/src/` (React, MUI, TanStack Query) and is bundled by esbuild; the server serves the result as static files.
 
 ## Specifications
 

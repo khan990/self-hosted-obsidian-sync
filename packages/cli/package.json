@@ -1,0 +1,25 @@
+{
+  "name": "@vaultsync/cli",
+  "version": "0.1.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The headless client: keeps a plain folder in sync with a vault",
+  "bin": {
+    "vaultsync": "./src/main.ts"
+  },
+  "exports": {
+    "./main": "./src/main.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@vaultsync/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}

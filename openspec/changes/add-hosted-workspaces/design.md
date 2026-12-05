@@ -12,7 +12,7 @@ Facts about the image, from its documentation (docs.linuxserver.io/images/docker
 - `/config` is the user's home directory and the only volume. `shm_size: "1gb"` is required. `PUID`, `PGID` and `TZ` are the standard settings. Images exist for x86-64 and arm64. A GPU is optional.
 - Subfolder proxying and lockdown settings are covered in the separate Selkies documentation, which was not read for this design.
 
-Constraints from the project: the wire protocol and data directory are compatibility surfaces; `src/core`, `src/plugin` and `src/cli` use erasable syntax only (this change does not touch them).
+Constraints from the project: the wire protocol and data directory are compatibility surfaces; `packages/core/src`, `packages/plugin/src` and `packages/cli/src` use erasable syntax only (this change does not touch them).
 
 ## Goals / Non-Goals
 
@@ -66,7 +66,7 @@ The sync origin (`SYNC_HOST`) is also served by the same Caddy when the profile 
 
 ### D4. A static list of workspaces, written by a generator
 
-Each workspace needs a service, a volume and a private network, and that network must also be attached to `proxy` and `vaultsync`. Four coordinated edits per user are easy to get wrong, so `scripts/workspaces.mjs` (plain Node, no dependency) writes `compose.workspaces.yaml` from the full list of user names given on the command line: `npm run workspaces -- mira tomas`. It validates each name against the user-name rule, is idempotent, and prints the `docker compose` command to apply the result. The generated file is git-ignored.
+Each workspace needs a service, a volume and a private network, and that network must also be attached to `proxy` and `vaultsync`. Four coordinated edits per user are easy to get wrong, so `scripts/workspaces.mjs` (plain Node, no dependency) writes `compose.workspaces.yaml` from the full list of user names given on the command line: `yarn workspaces mira tomas`. It validates each name against the user-name rule, is idempotent, and prints the `docker compose` command to apply the result. The generated file is git-ignored.
 
 A workspace's volume is named after the user and is never removed by the generator or by `docker compose down`; removing a user from the list stops their container and keeps their data until the administrator deletes the volume.
 
@@ -128,7 +128,7 @@ To enable on a server already running 0.2 with accounts:
 
 1. Point two DNS names at the host (`SYNC_HOST`, `WORKSPACE_HOST`) and open ports 80 and 443.
 2. Copy `.env.example` to `.env`; set both hosts and `COMPOSE_PROFILES=hosted`.
-3. `npm run workspaces -- <user> [<user>...]`, then `docker compose up -d`.
+3. `yarn workspaces <user> [<user>...]`, then `docker compose up -d`.
 4. Each user opens the workspace origin, signs in, installs the VaultSync plugin and signs in there.
 
 **Rollback:** remove `COMPOSE_PROFILES` from `.env` and run `docker compose up -d --remove-orphans`. The proxy and workspaces stop; the sync server keeps running on its published port; workspace volumes remain. Existing workspace sessions in `devices` simply expire.
