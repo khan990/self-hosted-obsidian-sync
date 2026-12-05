@@ -1,6 +1,7 @@
 node_modules/
 dist/
 data/
+tmp/
 .claude/worktrees/
 
 # Yarn: keep the pinned release, ignore its caches and state
