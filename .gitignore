@@ -1,5 +1,8 @@
 node_modules/
 dist/
+.next/
+next-env.d.ts
+*.tsbuildinfo
 data/
 tmp/
 .claude/worktrees/
@@ -14,3 +17,6 @@ tmp/
 
 # Written by `yarn hosted:users`: the list of hosted workspaces of this installation.
 compose.workspaces.yaml
+
+# Copied from @excalidraw/excalidraw before each build of the web editor.
+packages/web/public/excalidraw/

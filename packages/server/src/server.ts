@@ -22,13 +22,23 @@ const DASHBOARD_CSP =
   "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; " +
   "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
+/**
+ * The web editor: scripts from this origin only. Styles are also set by script (MUI, the drawing
+ * canvas), drawings and their fonts are turned into pictures through `blob:` and `data:` addresses,
+ * and sync runs over a WebSocket to this same host.
+ */
+const WEB_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+  "font-src 'self' data:; connect-src 'self' ws: wss: data: blob:; worker-src 'self' blob:; " +
+  "object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
 /** Largest WebSocket message accepted. Files over 64 KB go through the blob endpoints instead. */
 const MAX_WS_MESSAGE_BYTES = 1024 * 1024;
 
-/** Where the dashboard package keeps its build, or null when that package is not installed. */
-function builtDashboard(): string | null {
+/** Where a package of this repository keeps its build, or null when that package is not installed. */
+function built(pkg: string): string | null {
   try {
-    return nodePath.join(nodePath.dirname(fileURLToPath(import.meta.resolve('@vaultsync/dashboard/package.json'))), 'dist');
+    return nodePath.join(nodePath.dirname(fileURLToPath(import.meta.resolve(`${pkg}/package.json`))), 'dist');
   } catch {
     return null;
   }
@@ -54,12 +64,24 @@ export async function createApp(options: ServerOptions): Promise<NestExpressAppl
   app.use('/api', json({ limit: MAX_JSON_BYTES }));
   // The workspace sign-in posts JSON too, on the workspace origin, outside /api.
   if (options.workspaceOrigin) app.use('/_vaultsync/session', json({ limit: MAX_JSON_BYTES }));
-  const dashboardDir = options.dashboardDir ?? builtDashboard();
+  const dashboardDir = options.dashboardDir ?? built('@vaultsync/dashboard');
   if (dashboardDir && existsSync(nodePath.join(dashboardDir, 'index.html'))) {
     app.useStaticAssets(dashboardDir, {
       prefix: '/admin/',
       setHeaders: (res) => {
         res.setHeader('Content-Security-Policy', DASHBOARD_CSP);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Referrer-Policy', 'no-referrer');
+      },
+    });
+  }
+  // The web editor, when it has been built. Without it /app answers 404 and nothing else changes.
+  const webDir = options.webDir ?? built('@vaultsync/web');
+  if (webDir && existsSync(nodePath.join(webDir, 'index.html'))) {
+    app.useStaticAssets(webDir, {
+      prefix: '/app/',
+      setHeaders: (res) => {
+        res.setHeader('Content-Security-Policy', WEB_CSP);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Referrer-Policy', 'no-referrer');
       },

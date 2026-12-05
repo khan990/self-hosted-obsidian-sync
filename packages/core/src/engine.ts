@@ -600,7 +600,8 @@ export class SyncEngine {
   }
 }
 
-function conflictPath(path: string, device: string): string {
+/** The name of the copy that keeps a version which could not be merged: `<name> (conflict <device> <YYYYMMDD-HHMMSS>)<ext>`. */
+export function conflictPath(path: string, device: string): string {
   const slash = path.lastIndexOf('/');
   const dot = path.lastIndexOf('.');
   const hasExt = dot > slash + 1;

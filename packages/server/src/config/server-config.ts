@@ -10,6 +10,8 @@ export interface ServerOptions {
   admin?: { user?: string; password: string };
   /** Folder with the built dashboard, served at /admin. Default: the `dist` folder of the `@vaultsync/dashboard` package. */
   dashboardDir?: string;
+  /** Folder with the built web editor, served at /app. Default: the `dist` folder of the `@vaultsync/web` package. */
+  webDir?: string;
   /**
    * The origin at which users open their hosted Obsidian, e.g. `https://obsidian.example.com`.
    * Switches on the workspace sign-in page, session and verification endpoints; without it they do not exist.
@@ -28,6 +30,7 @@ export class ServerConfig {
   readonly dataDir: string;
   readonly admin: { user: string; password: string } | null;
   readonly dashboardDir: string | null;
+  readonly webDir: string | null;
   readonly workspaceOrigin: string | null;
   readonly maxBlobBytes: number;
   readonly keepAllMs: number;
@@ -38,6 +41,7 @@ export class ServerConfig {
     this.dataDir = options.dataDir;
     this.admin = options.admin ? { user: options.admin.user || 'admin', password: options.admin.password } : null;
     this.dashboardDir = options.dashboardDir ?? null;
+    this.webDir = options.webDir ?? null;
     if (options.workspaceOrigin !== undefined && !WORKSPACE_ORIGIN_RE.test(options.workspaceOrigin)) {
       throw new Error(`the workspace origin ${JSON.stringify(options.workspaceOrigin)} is not ${WORKSPACE_ORIGIN_HINT}`);
     }

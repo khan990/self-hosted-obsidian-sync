@@ -3,7 +3,8 @@ import { Injectable } from '@nestjs/common';
 import { StoreService } from '../storage/store.service.ts';
 
 /** `workspace` is a browser session for a hosted Obsidian: carried in a cookie, never accepted as a bearer token. */
-export type DeviceKind = 'device' | 'web' | 'workspace';
+/** `editor` is a session of the web editor: it expires like `web`, and joins vaults and pushes like `device`. */
+export type DeviceKind = 'device' | 'web' | 'workspace' | 'editor';
 
 export interface Device {
   id: number;
@@ -36,7 +37,14 @@ interface DeviceRow {
 const WEB_SESSION_MS = 12 * 60 * 60 * 1000;
 export const WORKSPACE_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
-const LIFETIME_MS: Record<DeviceKind, number | null> = { device: null, web: WEB_SESSION_MS, workspace: WORKSPACE_SESSION_MS };
+export const EDITOR_SESSION_MS = 12 * 60 * 60 * 1000;
+
+const LIFETIME_MS: Record<DeviceKind, number | null> = {
+  device: null,
+  web: WEB_SESSION_MS,
+  workspace: WORKSPACE_SESSION_MS,
+  editor: EDITOR_SESSION_MS,
+};
 
 const COLUMNS = 'd.id, d.user, d.name, d.platform, d.kind, d.created_at, d.last_seen_at';
 
