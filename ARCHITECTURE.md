@@ -1,0 +1,287 @@
+# VaultSync architecture
+
+This document explains how VaultSync works internally: the parts, the data each one keeps, the wire protocol, and the decisions the sync engine makes. The diagrams are Mermaid and render on GitHub and in Obsidian.
+
+## The idea in one paragraph
+
+Every file version is identified by the SHA-256 hash of its content. For each path, the server remembers one current version, the **head**. A device remembers, per path, the last version it agreed on with the server, its **base**. A device may replace a head only by naming the head it started from. Every decision in the system is a comparison of three hashes for one path: **base** (last agreed), **local** (what is on disk now) and **head** (what the server has). Because decisions depend only on content hashes, repeating any step is harmless, and that is what makes retries, reconnects and crashes safe.
+
+## Components
+
+```mermaid
+flowchart LR
+    subgraph DeviceA["Device (Obsidian)"]
+        OA["Obsidian vault API"]
+        PA["Plugin<br/>src/plugin/main.ts"]
+        EA["SyncEngine<br/>src/core/engine.ts"]
+        SA[("sync-state.json")]
+        OA <--> PA
+        PA <--> EA
+        EA <--> SA
+    end
+
+    subgraph Server["Server (Node)"]
+        WS["WebSocket /ws<br/>changes"]
+        HTTP["HTTP /v/:vault/blob/:hash<br/>file contents"]
+        ST["Store<br/>src/server/store.ts"]
+        DB[("vaultsync.db<br/>SQLite")]
+        BL[("blobs/<br/>one file per hash")]
+        WS <--> ST
+        ST <--> DB
+        HTTP <--> BL
+        WS -. "checks blob exists" .-> BL
+    end
+
+    subgraph DeviceB["Device (headless folder)"]
+        EB["SyncEngine"]
+        CB["CLI + file watcher<br/>src/cli/main.ts"]
+        FB["NodeFS<br/>src/core/nodefs.ts"]
+        CB <--> EB
+        EB <--> FB
+    end
+
+    EA <-- "JSON messages" --> WS
+    EA <-- "upload / download" --> HTTP
+    EB <-- "JSON messages" --> WS
+    EB <-- "upload / download" --> HTTP
+```
+
+| Part | File | Responsibility |
+| --- | --- | --- |
+| Protocol | `src/core/protocol.ts` | Message types, path and name validation. Shared by server and clients. |
+| Sync engine | `src/core/engine.ts` | All client-side sync logic. Knows nothing about Obsidian or Node. |
+| Merge | `src/core/merge.ts` | Line-based three-way merge for `.md`, `.markdown` and `.txt`. |
+| Obsidian plugin | `src/plugin/main.ts` | Adapts the vault API to the engine, forwards file events, settings, status bar. |
+| Headless client | `src/cli/main.ts`, `src/core/nodefs.ts` | The same engine over a plain folder. Also used by the tests. |
+| Server | `src/server/server.ts` | Authentication, blob upload and download, change fan-out. |
+| Store | `src/server/store.ts` | Heads and history in SQLite. |
+
+The engine talks to its surroundings through two small interfaces, which is why one engine serves both Obsidian and plain folders:
+
+- `VaultFS`: `list`, `stat`, `read`, `write`, `remove` on vault-relative paths.
+- `StateStore`: `load` and `save` of the device's sync state.
+
+## What each side stores
+
+### Server
+
+`vaultsync.db` (SQLite, WAL mode, full fsync):
+
+| Table | Contents |
+| --- | --- |
+| `vaults` | Per vault: its name, a random `epoch` id created with the vault, and the latest sequence number `seq`. |
+| `heads` | Per vault and path: the current `hash` (null means deleted), the `seq` of the change that set it, size, mtime, device. |
+| `history` | Accepted changes, in order. Never read by sync; kept so old versions can be recovered. Thinned by compaction (see below). |
+
+`blobs/<vault>/<first two hex chars>/<hash>`: one file per distinct content. A blob is written to a temporary file and renamed into place, after the server has verified that the content matches its hash. A blob is kept for as long as a head or a `history` row refers to it.
+
+### Device
+
+One JSON state file (`sync-state.json` in the plugin folder, or `.vaultsync/state.json` for the headless client):
+
+| Field | Meaning |
+| --- | --- |
+| `epoch` | The id of the server vault this state belongs to. |
+| `seq` | Every server change up to this number has been applied locally. |
+| `files[path].hash` | The base: the last content this device and the server agreed on for that path. |
+| `files[path].mtime`, `size` | The local file's stat at that moment, used to skip re-hashing unchanged files during a scan. |
+
+The state file is a cache, not a source of truth. If it is lost or stale, the device still converges correctly; it only does more comparing and may produce a conflict copy where a clean merge would otherwise have been possible.
+
+## Wire protocol
+
+Authentication is one shared token: sent in the first WebSocket message, and as a `Bearer` header on blob requests.
+
+| Direction | Message | Purpose |
+| --- | --- | --- |
+| client → server | `hello {token, vault, device, epoch, since}` | Join a vault and ask for changes after `since`. |
+| server → client | `welcome {epoch, seq, changes[]}` | The heads changed since `since` (all heads if the epoch does not match). |
+| client → server | `push {id, path, parent, hash, size, mtime, data?}` | "Replace `parent` with `hash` at `path`." A null hash is a delete. Files up to 64 KB carry their content in `data` (base64). |
+| server → client | `ack {id, seq}` | The push was accepted (or was already in place). |
+| server → client | `reject {id, reason, head}` | `conflict` (the head is not `parent`), `missing-blob` or `bad-request`. |
+| server → all in vault | `change {change}` | An accepted change, sent in `seq` order to every connected device including the sender. If the push carried `data`, the other devices receive it too. |
+| both | `ping` / `pong` | Application-level keepalive. |
+
+Blob endpoints: `HEAD`, `GET` and `PUT` on `/v/<vault>/blob/<hash>`. They are used for files over 64 KB, for catching up after being offline, and for fetching merge bases.
+
+## Flow: connecting and catching up
+
+The same flow runs on first start, on every reconnect, and after a crash. There is no separate "initial sync" or "rebuild" mode.
+
+```mermaid
+sequenceDiagram
+    participant D as Device
+    participant S as Server
+
+    D->>S: hello (token, vault, epoch, since = state.seq)
+    S->>S: check token, open vault
+    alt epoch matches and since is not ahead of the server
+        S-->>D: welcome (heads with seq > since)
+    else unknown or different epoch
+        S-->>D: welcome (all heads)
+        D->>D: forget all bases (state.files = {})
+    end
+    loop each head in the welcome, in seq order
+        D->>D: applyRemote(head)
+        D->>D: state.seq = head.seq
+    end
+    D->>D: scan the vault, push every path whose content differs from its base
+    D->>D: status = idle, save state
+    Note over D,S: From here on, changes flow live in both directions
+```
+
+Forgetting the bases on an epoch mismatch matters: with no base, every local file looks like a new file rather than "a file the server deleted", so pointing a device at a wiped or different server can never delete local files.
+
+## Flow: a local edit reaching another device
+
+```mermaid
+sequenceDiagram
+    participant O as Obsidian (device A)
+    participant A as Engine A
+    participant S as Server
+    participant B as Engine B
+
+    O->>A: keystroke in note.md (editor-change event)
+    A->>A: wait up to 150 ms, then hash the editor's text
+    A->>S: push (path, parent = base, hash, data)
+    S->>S: verify data against hash, store it as a blob
+    S->>S: head == parent, so store new head with seq n
+    S-->>A: change (seq n)
+    S-->>B: change (seq n, data)
+    S-->>A: ack
+    A->>A: base = hash
+    A->>A: change seq n is already the base, only advance state.seq
+    B->>B: applyRemote: local == base, so take the server version
+    B->>B: verify data against hash, update note.md, base = hash, state.seq = n
+```
+
+This is one message in each direction, so the delay between devices is the 150 ms wait plus network time. Three things make that possible:
+
+- **Keystrokes, not saves.** Obsidian writes a note to disk about two seconds after a keystroke. The plugin does not wait for that: it listens to `editor-change` and treats the editor's unsaved text as the file's current content.
+- **Throttle, not debounce.** The 150 ms timer starts with the first change and is not restarted by later ones, so continuous typing produces a push every 150 ms instead of nothing until the typing stops.
+- **Content inside the message.** Files up to 64 KB travel in the `push` and `change` messages. Larger files use the blob endpoints: the sender does `HEAD` and `PUT` before the push, and receivers `GET` after the change.
+
+Two details keep this loop-free. When B updates the note, Obsidian fires change events on B; B's engine hashes the file, finds it equal to the base, and does nothing. And the sender receives its own change like everyone else, which is what advances its `seq` in order.
+
+## Decision: applying a server head (`applyRemote`)
+
+This is the core of the engine. It runs for every head in a `welcome`, for every live `change`, and after a rejected push.
+
+```mermaid
+flowchart TD
+    Start(["Server head for a path"]) --> Known{"head == base?"}
+    Known -- yes --> Done1(["Nothing to do"])
+    Known -- no --> ReadLocal["Read and hash the local file"]
+    ReadLocal --> Same{"local == head?"}
+    Same -- yes --> Adopt(["Both sides already agree:<br/>set base = head"])
+    Same -- no --> Untouched{"local == base?"}
+    Untouched -- yes --> Take(["Unchanged here: write or delete<br/>to match the server"])
+    Untouched -- no --> RemoteDel{"head is a delete?"}
+    RemoteDel -- yes --> KeepLocal(["Edit beats delete:<br/>keep local file, push it as new"])
+    RemoteDel -- no --> LocalDel{"local file is gone?"}
+    LocalDel -- yes --> Restore(["Edit beats delete:<br/>restore the server version"])
+    LocalDel -- no --> Text{"text file and<br/>all three versions decode?"}
+    Text -- yes --> Merge{"three-way merge<br/>without overlap?"}
+    Merge -- yes --> Merged(["Write merged text,<br/>base = head, push the merge"])
+    Merge -- no --> Conflict
+    Text -- no --> Conflict(["Write local version to a conflict copy,<br/>write server version in place,<br/>push the conflict copy"])
+```
+
+The merge base is downloaded from the server by its hash, so the device does not need to keep old file contents itself. If compaction has already removed that version, the merge is treated as overlapping and ends in a conflict copy.
+
+## Decision: pushing a local path (`pushLocal`)
+
+```mermaid
+flowchart TD
+    Start(["A path may have changed locally"]) --> Hash["Read and hash the file<br/>(missing file = null)"]
+    Hash --> Changed{"local == base?"}
+    Changed -- yes --> Noop(["Nothing to push"])
+    Changed -- no --> Upload["Over 64 KB: upload the blob if the server lacks it<br/>Otherwise: attach the content to the push"]
+    Upload --> Push["push (parent = base, hash = local)"]
+    Push --> Reply{"Server reply"}
+    Reply -- ack --> SetBase(["base = local"])
+    Reply -- "reject: conflict" --> Apply(["applyRemote(server head),<br/>which merges and pushes again<br/>(at most 5 rounds)"])
+    Reply -- "other reject, timeout, offline" --> Fail(["Job fails: connection is dropped<br/>and the reconnect scan retries"])
+```
+
+## Decision: accepting a push (server)
+
+The whole check runs inside one SQLite transaction, so two devices pushing the same path at the same moment are decided one after the other.
+
+```mermaid
+flowchart TD
+    Start(["push (path, parent, hash)"]) --> Valid{"Fields valid, and attached<br/>content matches or blob present?"}
+    Valid -- no --> Bad(["reject: bad-request or missing-blob"])
+    Valid -- yes --> Same{"head == hash?"}
+    Same -- yes --> Idem(["ack with the existing seq,<br/>no new change"])
+    Same -- no --> Parent{"head == parent?"}
+    Parent -- no --> Rej(["reject: conflict, with the current head"])
+    Parent -- yes --> Accept["seq = seq + 1<br/>update head, append to history"]
+    Accept --> Fan(["Send change to every device in the vault,<br/>then ack to the sender"])
+```
+
+The "head == hash" branch makes pushes idempotent: if an ack is lost and the device pushes the same content again, it simply succeeds.
+
+## Compaction
+
+Typing produces a new version of a note several times a second, each a full copy of its text. To keep the data directory from growing without bound, the server compacts once an hour (`compact` in `src/server/server.ts`):
+
+1. History rows older than one hour are removed if a newer version of the same path replaced them within five minutes. Versions that stayed current for five minutes or more, and the latest version of every path, are always kept.
+2. Blobs that no head and no remaining history row refers to are deleted, unless they were written within the last hour (they may belong to an upload whose push has not arrived yet).
+
+The effect: every keystroke-level version is available for an hour, and after that the history holds the versions a note rested at.
+
+## Ordering and failure handling
+
+**One job at a time.** The engine runs all sync work through a single queue: applying a welcome, applying a live change, pushing a path, scanning the vault. Nothing in the engine runs concurrently with anything else, so there are no interleavings to reason about. Acks and rejects are the one exception: they bypass the queue to resolve the push that is waiting for them inside it.
+
+**Any failure means reconnect.** If a job fails (a download error, a write error, a push timeout), the engine drops the connection and reconnects with exponential backoff from 1 to 30 seconds. Because `state.seq` only advances after a change has been fully applied, the next `welcome` replays exactly what was not finished.
+
+```mermaid
+stateDiagram-v2
+    [*] --> stopped
+    stopped --> connecting: start
+    connecting --> syncing: welcome received
+    syncing --> idle: catch-up and scan finished
+    idle --> offline: connection lost or a job failed
+    syncing --> offline: connection lost or a job failed
+    connecting --> offline: cannot reach server
+    offline --> connecting: backoff timer
+    connecting --> error: token or vault refused
+    syncing --> error: mass delete not confirmed
+    idle --> stopped: stop
+    offline --> stopped: stop
+    error --> stopped: stop
+```
+
+**Keepalive.** The device sends `ping` every 20 seconds and drops the connection if nothing at all arrived between two pings. The check counts messages rather than elapsed time, so a slowed-down timer cannot make a healthy connection look dead. The server pings at the WebSocket level every 30 seconds and terminates sockets that do not answer.
+
+**Offline edits.** While offline, file events are ignored on purpose. The scan after the next `welcome` finds every difference, so there is no queue of pending operations to persist or to lose.
+
+**Background windows.** Chromium slows timers in hidden, covered or minimised windows to once a second, and after five minutes to once a minute. Incoming messages are not affected, but the engine's own timers are: the push delay, the keepalive and the reconnect delay. The plugin therefore gives the engine timers that run in a worker (`WorkerTimers`), which are exempt, and on desktop also asks Electron to stop throttling the window. It reconnects immediately on `online`, `focus` and `visibilitychange` events. All of this is controlled by the "Keep syncing in the background" setting. On phones and tablets the operating system suspends background apps entirely; there, sync resumes with the normal catch-up when the app returns.
+
+## Safety rules
+
+| Rule | Where | Why |
+| --- | --- | --- |
+| Paths are validated on both sides: no `..`, no leading `/`, no backslashes | `validPath`, `NodeFS.abs` | A server or peer can never write outside the vault. |
+| Downloads are verified against their hash before being written | `SyncEngine.download` | Corrupted or wrong content never reaches the vault. |
+| Uploads are verified against their hash before being stored | blob `PUT` handler | The blob store cannot hold content under the wrong name. |
+| Sync pauses if 20 or more files, and more than half of the synced files, are missing locally | `scanLocal` | An unmounted or half-loaded vault must not delete everything everywhere. |
+| An epoch mismatch clears all bases | `welcome` handler | A wiped or replaced server must not cause local deletions. |
+| An edit beats a concurrent delete, in both directions | `applyRemote` | Deleting is the less recoverable choice. |
+| Unmergeable versions are both kept | `applyRemote` | No content is ever discarded by a conflict. |
+| Remote deletes go to Obsidian's trash | `ObsidianFS.remove` | A wrong delete stays recoverable on the device. |
+| The plugin starts syncing only after the workspace layout is ready | `onload` | Before that, Obsidian's file list is incomplete. |
+
+## Obsidian specifics
+
+- The plugin reads and writes through `app.vault` (`readBinary`, `modifyBinary`, `createBinary`), not the raw file system, so Obsidian's file tree and caches see every synced change immediately.
+- **Unsaved text.** On every `editor-change` the plugin records the editor's text for that path. Until Obsidian saves the note (a `modify` event clears the record) or ten seconds pass, `ObsidianFS.read` returns that text instead of the file on disk. To the engine, the note simply has the content the user sees.
+- **Notes open in an editor.** When a synced change arrives for a note that is open in source or live-preview mode, `ObsidianFS.write` changes the editor's text instead of the file: it replaces only the part between the common beginning and common end of the old and new text, so the cursor and scroll position stay where they are, then asks the view to save. Writing the file underneath an editor that holds unsaved text would race with its autosave. Notes in reading mode, files containing carriage returns, and non-text files are written through the vault API.
+- `create`, `modify` and `delete` events call `engine.notifyLocal(path)`. A file rename notifies both the old and the new path, which the engine treats as a delete plus a create; the content is not uploaded again because its blob already exists. A folder rename triggers a full scan.
+- Dot-folders, including `.obsidian`, are skipped by `defaultIgnore`, and Obsidian's file list does not include them anyway.
+
+## Tests
+
+`test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The Obsidian adapter (`ObsidianFS`), including the editor handling described above, is not covered by automated tests.

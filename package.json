@@ -1,0 +1,25 @@
+{
+  "name": "vaultsync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Self-hosted realtime sync for Obsidian vaults",
+  "scripts": {
+    "server": "node src/server/main.ts",
+    "client": "node src/cli/main.ts",
+    "build:plugin": "node esbuild.config.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "node-diff3": "^3.1.2",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.13",
+    "esbuild": "^0.25.0",
+    "obsidian": "^1.8.7",
+    "typescript": "^5.8.0"
+  }
+}
