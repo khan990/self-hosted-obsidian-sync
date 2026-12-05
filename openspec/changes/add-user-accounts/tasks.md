@@ -81,7 +81,7 @@ Groups 1 to 5 are the server and must be done in order. Groups 6 (dashboard) and
 
 ## 9. Release
 
-- [ ] 9.1 Update the Dockerfile to build and copy the dashboard, build the image and confirm `/admin` loads from the container
+- [x] 9.1 Update the Dockerfile to build and copy the dashboard, build the image and confirm `/admin` loads from the container
 - [x] 9.2 Update README (setup with `VAULTSYNC_ADMIN_PASSWORD`, creating users, signing in from the plugin and the CLI, upgrade steps from 0.1 and rollback) and `ARCHITECTURE.md` (accounts, tokens, membership, counters, dashboard)
 - [x] 9.3 Run `npm run typecheck` and `npm test` with everything passing
 - [x] 9.4 Mark the commits as a breaking change so `npm run release` produces 0.2.0 with the upgrade note in `CHANGELOG.md`

@@ -44,6 +44,6 @@ Every group ends with the whole suite passing. Nothing in groups 2 to 8 changes 
 ## 8. Release, Docker and docs
 
 - [x] 8.1 Update `.versionrc.json` to bump the root, every package manifest and `packages/plugin/manifest.json`; set every package to the current version; check with `yarn release --dry-run`
-- [ ] 8.2 Rewrite the Dockerfile for the workspace (build stage builds `core`, `server` and `dashboard`; runtime stage uses `workspaces focus --production`), build the image and confirm sync and `/admin` work from the container
+- [x] 8.2 Rewrite the Dockerfile for the workspace (build stage builds `core`, `server` and `dashboard`; runtime stage uses `workspaces focus --production`), build the image and confirm sync and `/admin` work from the container
 - [x] 8.3 Update README (install, commands, release steps with the new asset paths, the package table), `ARCHITECTURE.md` (paths), `AGENTS.md` and `openspec/config.yaml` (paths, and that `core` is now built)
 - [x] 8.4 Update the Purpose lines of the main specs that name `src/` paths, and the `src/` paths and `npm run` commands in the designs and task lists of `add-web-editor` and `add-hosted-workspaces`, without touching their requirements

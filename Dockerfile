@@ -35,6 +35,8 @@ COPY --from=build /app/packages/core/dist packages/core/dist
 COPY --from=build /app/packages/server/dist packages/server/dist
 COPY --from=build /app/packages/dashboard/dist packages/dashboard/dist
 ENV VAULTSYNC_DATA=/data PORT=8787
+# Owned by the user the server runs as; a new volume mounted here takes this ownership.
+RUN mkdir /data && chown node:node /data
 VOLUME /data
 EXPOSE 8787
 USER node
