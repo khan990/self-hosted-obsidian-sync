@@ -34,6 +34,39 @@ Put it behind an HTTPS reverse proxy (Caddy, nginx) that forwards WebSocket upgr
 
 ## Obsidian plugin
 
+### Install with BRAT
+
+[BRAT](https://github.com/TfTHacker/obsidian42-brat) installs a plugin straight from its GitHub releases and keeps it updated, on desktop and mobile.
+
+1. In Obsidian, open Settings → Community plugins, turn off Restricted mode if it is on, then browse for "BRAT", install it and enable it.
+2. Open Settings → BRAT and choose "Add beta plugin".
+3. Paste this repository's address, `https://github.com/<user>/<repo>`, pick "Latest version" and confirm.
+4. Enable VaultSync under Settings → Community plugins.
+5. Open Settings → VaultSync, fill in the server URL, token and a vault name, then turn on "Enable sync". Use the same vault name on every device.
+
+Repeat on each device. BRAT checks for new releases when Obsidian starts; to update at once, run the command "BRAT: Check for updates to all beta plugins and UPDATE".
+
+### Publishing a release (for BRAT to pick up)
+
+BRAT downloads `main.js` and `manifest.json` from the assets of a GitHub release, so each version needs one:
+
+1. Raise `version` in `src/plugin/manifest.json` (and `package.json`).
+2. Build the plugin:
+
+   ```sh
+   npm run build:plugin
+   ```
+
+3. Commit, push, and create a release whose tag is exactly the version number, with no `v` prefix, attaching the two built files:
+
+   ```sh
+   gh release create 0.1.0 dist/plugin/main.js dist/plugin/manifest.json --title 0.1.0 --notes "First release"
+   ```
+
+The repository must be public, and the release must not be a draft.
+
+### Install by hand
+
 ```sh
 npm run build:plugin
 ```
