@@ -13,7 +13,7 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "packages/e2e/README.md",
+                "file": "packages/core/README.md",
                 "mode": "source",
                 "source": false
               },
@@ -99,7 +99,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "packages/e2e/README.md",
+                "file": "packages/core/README.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -118,7 +118,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "packages/e2e/README.md",
+                "file": "packages/core/README.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -161,7 +161,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "packages/e2e/README.md",
+                "file": "packages/core/README.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -199,6 +199,7 @@
   },
   "active": "b6e23f298e48b7e1",
   "lastOpenFiles": [
+    "packages/e2e/README.md",
     "packages/headless-client/README.md",
     "packages/plugin/README.md",
     "packages/server/README.md",
@@ -209,7 +210,6 @@
     "CLAUDE.md",
     "README.md",
     "packages/dashboard/README.md",
-    "packages/e2e/README.md",
     "packages/server",
     "packages/plugin",
     "packages/headless-client",
