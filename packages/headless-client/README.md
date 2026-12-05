@@ -33,6 +33,10 @@ yarn client logout --dir /path/to/folder
 
 Variables can be set in the environment or in a `.env` file in the folder the client is started from (the repository root, for `yarn client`). With the five option variables in `.env`, `yarn client login` and `yarn client` need no options. See [`.env.example`](../../.env.example).
 
+## Developing
+
+`yarn dev:client <arguments>` runs the client with the same arguments and variables as `yarn client`, and restarts it whenever its source or the compiled `core` changes.
+
 ## What it keeps in the folder
 
 Both files live in `.vaultsync/` inside the synced folder. Names starting with a dot are never synced, so neither reaches the server.

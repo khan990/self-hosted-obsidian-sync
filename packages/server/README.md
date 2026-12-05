@@ -59,8 +59,15 @@ Run from the repository root:
 yarn build:server   # compile core, then this package, to dist/
 yarn server         # build, then start
 yarn start          # start an already built server
+yarn dev            # with the dashboard: recompile and restart on every change
 yarn workspace @vaultsync/server typecheck
 ```
+
+## Developing
+
+`yarn dev` from the repository root compiles `core` and this package in watch mode and runs the server under `node --watch`, which restarts it whenever a compiled file it loaded changes, including `core`'s. To watch this package alone, run `yarn workspace @vaultsync/server dev` (the compiler) and `yarn workspace @vaultsync/server dev:run` (the server) in two terminals.
+
+NestJS's own `nest start --watch` is not used: it needs `@nestjs/cli`, and it would not see changes in `core`.
 
 ## Things to know
 

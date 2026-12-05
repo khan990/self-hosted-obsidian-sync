@@ -38,7 +38,9 @@ yarn build:dashboard   # bundle to packages/dashboard/dist
 yarn workspace @vaultsync/dashboard typecheck
 ```
 
-There is no development server. To work on it, run the server (`yarn server`), rebuild the dashboard after a change, and reload `http://localhost:8787/admin/`. The server reads the files from disk on each request, so it does not need restarting.
+To work on it, run `yarn dev` from the repository root: the bundle is rebuilt on every change, next to a running server. Reload `http://localhost:8787/admin/` to see the change; the server reads the files from disk on each request, so it does not restart for a dashboard edit. `yarn workspace @vaultsync/dashboard dev` rebuilds the bundle alone.
+
+There is no separate development server and no live reload: the page is served by the real server under its real Content-Security-Policy, which allows connections to its own origin only.
 
 ## Things to know
 

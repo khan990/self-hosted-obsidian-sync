@@ -62,7 +62,10 @@ Run from the repository root:
 ```sh
 yarn build:core                          # compile src/ to dist/ (JavaScript and type declarations)
 yarn workspace @vaultsync/core typecheck
+yarn workspace @vaultsync/core dev       # recompile on every change
 ```
+
+Every `yarn dev` command at the root watches this package too, since all the others use its compiled output.
 
 ## Things to know
 

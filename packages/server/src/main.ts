@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { ConfigError, loadEnv, notices, readSection, sectionIsOn } from '@vaultsync/core/env';
+import { ConfigError, loadEnv, notices, readSection } from '@vaultsync/core/env';
 import type { Loaded } from '@vaultsync/core/env';
 import { alsoKnown, sections, serverSection } from '@vaultsync/core/settings';
 import { createApp } from './server.ts';
@@ -40,9 +40,6 @@ const dataDir = settings.VAULTSYNC_DATA;
 if (loaded.file) log(`settings read from ${loaded.file}`);
 warnIfReadableByOthers(loaded);
 for (const notice of notices(sections, loaded, alsoKnown)) log(notice);
-for (const section of sections) {
-  if (section.optional) log(`${section.title}: ${sectionIsOn(section, loaded) ? 'on' : 'off'}`);
-}
 if (loaded.values.VAULTSYNC_TOKEN) {
   log('VAULTSYNC_TOKEN is set but no longer used: devices sign in with a username and password.');
 }

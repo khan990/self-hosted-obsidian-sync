@@ -165,7 +165,7 @@ The repository is a Yarn workspaces monorepo. Each part is a private package und
 | `packages/dashboard` | `@vaultsync/dashboard` | The admin dashboard. Bundled to `dist/`. | nothing |
 | `packages/plugin` | `@vaultsync/obsidian-plugin` | The Obsidian plugin. Bundled to `dist/main.js`. | core |
 | `packages/headless-client` | `@vaultsync/headless-client` | The headless client. Runs from source. | core |
-| `packages/e2e` | `@vaultsync/e2e` | The end-to-end tests. | core, server, plugin, cli |
+| `packages/e2e` | `@vaultsync/e2e` | The end-to-end tests. | core, server, plugin, headless-client |
 
 A package uses another only by its name (`@vaultsync/core/protocol`) and only when it lists it in its own `package.json`; third-party dependencies belong to the package that imports them.
 
@@ -177,7 +177,32 @@ yarn typecheck     # every package
 yarn build:server      # core and the server only (test and typecheck do this themselves)
 yarn build:dashboard   # bundle the admin dashboard into packages/dashboard/dist
 yarn build:plugin      # bundle the plugin into packages/plugin/dist
+yarn dev               # a running server and dashboard that follow your edits (see below)
 ```
+
+### Developing
+
+These keep a local system running while you edit, each in one terminal. Ctrl+C stops everything it started.
+
+```sh
+yarn dev               # the server and the dashboard
+yarn dev:plugin        # the Obsidian plugin
+yarn dev:client --url http://localhost:8787 --vault notes --dir /path/to/folder
+yarn dev:all           # the server, the dashboard and the plugin
+```
+
+| Command | What follows your edits |
+| --- | --- |
+| `yarn dev` | `core` and the server are recompiled, and the server restarts when its compiled code (or the core code it uses) changes. The dashboard bundle is rebuilt; reload `/admin/` to see it. |
+| `yarn dev:plugin` | `core` is recompiled and the plugin bundle rebuilt into `packages/plugin/dist`. |
+| `yarn dev:client` | The headless client restarts when its source or `core` changes. It takes the same arguments and variables as `yarn client`. |
+
+Every line of output starts with the part it came from (`[core]`, `[server]`, `[dashboard]`, `[plugin]`, `[client]`). A change that does not compile shows its error and leaves the last working version running.
+
+- **Settings.** The server reads `.env` as usual, so a first run needs `VAULTSYNC_ADMIN_PASSWORD` there. A change to `.env` is not picked up while running: stop and start again.
+- **Trying the plugin in Obsidian.** Set `VAULTSYNC_DEV_VAULT` in `.env` to the folder of a vault you keep for development. `yarn dev:plugin` then copies every successful build into that vault's `.obsidian/plugins/vaultsync/` folder, along with a `.hotreload` marker: with the community plugin "Hot-Reload" installed in that vault, Obsidian reloads VaultSync by itself; without it, turn the plugin off and on. Only `main.js`, `manifest.json` and `.hotreload` are written; the plugin's saved sign-in and sync state are left alone. Without the variable, nothing is written outside the repository.
+- **One part alone.** Each package has its own `dev` script, for example `yarn workspace @vaultsync/dashboard dev`.
+- **Why not NestJS's own watch mode.** `nest start --watch` comes from the `@nestjs/cli` package, which this repository does not use: the server is compiled with plain `tsc`, like every other package, and Nest's watcher would not notice changes in `core`. `yarn dev` uses TypeScript's and esbuild's watch modes and Node's `--watch`, with no extra dependency.
 
 The core is compiled, and the other packages use its compiled output, so after changing something in `packages/core` rebuild it (`yarn build:core`, or any of the commands above that do) before running the client or the plugin build by hand.
 

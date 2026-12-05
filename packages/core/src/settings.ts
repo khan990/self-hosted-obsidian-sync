@@ -50,8 +50,21 @@ export const clientSection = defineSection({
   },
 });
 
+export const developmentSection = defineSection({
+  name: 'development',
+  title: 'Plugin development (yarn dev:plugin)',
+  optional: true,
+  variables: {
+    VAULTSYNC_DEV_VAULT: path({
+      description:
+        'An Obsidian vault kept for development. Each development build of the plugin is copied into its .obsidian/plugins/vaultsync folder.',
+      required: true,
+    }),
+  },
+});
+
 /** Every section, in the order `.env.example` lists them. */
-export const sections: AnySection[] = [serverSection, clientSection];
+export const sections: AnySection[] = [serverSection, clientSection, developmentSection];
 
 /** Variables that are not settings but are no typo either. */
 export const alsoKnown = [

@@ -15,7 +15,7 @@ Installing the plugin and publishing a release are covered in the [root README](
 | `src/activity.ts` | The "changes sent and received today" counters. |
 | `src/styles.ts` | CSS, injected from code and written with Obsidian's own variables so it follows the user's theme. |
 | `manifest.json` | The Obsidian manifest. Its version is bumped by `yarn release`. |
-| `esbuild.config.mjs` | The build. |
+| `esbuild.config.mjs` | The build. `--watch` keeps rebuilding; `--install-into=<folder>` also copies each build there. It reads no settings itself. |
 
 `settings.ts`, `text.ts` and `activity.ts` do not import `obsidian`. They are the package's exports, so the tests can load them with plain Node.
 
@@ -29,6 +29,16 @@ yarn workspace @vaultsync/obsidian-plugin typecheck
 ```
 
 To try a build, copy `dist/main.js` and `dist/manifest.json` into `<vault>/.obsidian/plugins/vaultsync/` and reload Obsidian.
+
+## Developing
+
+```sh
+yarn dev:plugin   # rebuild on every change to the plugin or to core
+```
+
+Set `VAULTSYNC_DEV_VAULT` in the root `.env` to the folder of a vault kept for development, and every successful build is also copied into that vault's `.obsidian/plugins/vaultsync/` folder, with a `.hotreload` file beside it. With the community plugin "Hot-Reload" installed in that vault, Obsidian reloads VaultSync on each build; otherwise turn the plugin off and on in Obsidian's settings.
+
+Only `main.js`, `manifest.json` and `.hotreload` are written there. `data.json` (the sign-in) and `sync-state.json` are never touched, a failed build copies nothing, and a folder that is not an Obsidian vault is refused. Without the variable, builds stay in `dist/`.
 
 ## Things to know
 

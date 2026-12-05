@@ -13,7 +13,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node src/main.ts"
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts"
   },
   "dependencies": {
     "@vaultsync/core": "workspace:*"
