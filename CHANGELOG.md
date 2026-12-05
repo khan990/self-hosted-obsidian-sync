@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.2.1](https://github.com/khan990/self-hosted-obsidian-sync/compare/0.2.0...0.2.1) (2026-12-05)
+
+
+### Features
+
+* a web editor at /app for notes and Excalidraw drawings ([dd7d5e2](https://github.com/khan990/self-hosted-obsidian-sync/commit/dd7d5e2dd1132264dd56e17f170db18f51b67760))
+* Obsidian in the browser as an optional Compose profile ([a8f868d](https://github.com/khan990/self-hosted-obsidian-sync/commit/a8f868d29cd1ce8a84e9a407cb8487c65c084ab4))
+
+
+### Miscellaneous Chores
+
+* initialize Obsidian docs-vault with configuration, plugins, themes, and views ([b1adaf6](https://github.com/khan990/self-hosted-obsidian-sync/commit/b1adaf6ae4395f6421fb8c776634138d7cd6603d))
+* remove a trial script that was committed by mistake ([bdbca49](https://github.com/khan990/self-hosted-obsidian-sync/commit/bdbca49435cdbf79c50db428b1a0e72f6eccc68d))
+* update obsidian workspace config, plugins, and minimal theme settings ([c03017f](https://github.com/khan990/self-hosted-obsidian-sync/commit/c03017f261034b7388d183898c68c70eab93bd84))
+
+
+### Code Refactoring
+
+* improve background timer reliability and add web editor to dev workflow ([1b11596](https://github.com/khan990/self-hosted-obsidian-sync/commit/1b115969d0f082305eeb71d2694a445f0fa4fe3b))
+
+
+### Documentation
+
+* add documentation, architecture guide, and setup instructions to docs-vault ([8cbd48d](https://github.com/khan990/self-hosted-obsidian-sync/commit/8cbd48d0c85f7a349d916b36ea1d480957d1258e))
+* add UI design assets and task documentation notes ([498bf0e](https://github.com/khan990/self-hosted-obsidian-sync/commit/498bf0ef35f8d6ae498f89d0bd4293a20230967e))
+* add web editor to local development environment and dev scripts ([06fdca4](https://github.com/khan990/self-hosted-obsidian-sync/commit/06fdca4884bba67e13a4bf3161a084f60087c8bd))
+
 ## [0.2.0](https://github.com/khan990/self-hosted-obsidian-sync/compare/0.1.1...0.2.0) (2026-12-05)
 
 
