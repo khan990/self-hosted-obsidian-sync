@@ -198,6 +198,13 @@
   },
   "active": "b6e23f298e48b7e1",
   "lastOpenFiles": [
+    "openspec/changes/add-web-editor-to-dev/tasks.md",
+    "openspec/changes/add-web-editor-to-dev/design.md",
+    "openspec/changes/add-web-editor-to-dev/proposal.md",
+    "openspec/changes/add-web-editor-to-dev/specs/local-development/spec.md",
+    "openspec/changes/add-web-editor-to-dev/specs/local-development",
+    "openspec/changes/add-web-editor-to-dev/specs",
+    "openspec/changes/add-web-editor-to-dev",
     "Designs/UI designs.md",
     "Designs/Plugin - 4 Connected.png",
     "Designs/Plugin - 3 First sync.png",
@@ -229,18 +236,11 @@
     "TaskNotes/Tasks/Full manual pass of the web editor with a real Obsidian device.md",
     "TaskNotes/Tasks/Confirm a drawing saved by the web editor opens in Obsidian.md",
     "TaskNotes/Tasks/Create Excalidraw fixture drawings in Obsidian.md",
-    "TaskNotes/Tasks/Check the plugin by hand in Obsidian.md",
-    "TaskNotes/Tasks/Web editor for notes and Excalidraw drawings.md",
-    "TaskNotes/Tasks/User accounts, roles and the admin dashboard.md",
-    "TaskNotes/Tasks/Settings from a .env file.md",
     "TaskNotes/Tasks",
     "packages/server",
     "packages/plugin",
     "packages/headless-client",
     "packages/e2e",
-    "packages/dashboard",
-    "packages/core",
-    "packages",
-    "openspec/changes/add-web-editor/specs/web-markdown-editing"
+    "packages/dashboard"
   ]
 }
