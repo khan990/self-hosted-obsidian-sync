@@ -66,7 +66,7 @@ The sync origin (`SYNC_HOST`) is also served by the same Caddy when the profile 
 
 ### D4. A static list of workspaces, written by a generator
 
-Each workspace needs a service, a volume and a private network, and that network must also be attached to `proxy` and `vaultsync`. Four coordinated edits per user are easy to get wrong, so `scripts/workspaces.mjs` (plain Node, no dependency) writes `compose.workspaces.yaml` from the full list of user names given on the command line: `yarn workspaces mira tomas`. It validates each name against the user-name rule, is idempotent, and prints the `docker compose` command to apply the result. The generated file is git-ignored.
+Each workspace needs a service, a volume and a private network, and that network must also be attached to `proxy` and `vaultsync`. Four coordinated edits per user are easy to get wrong, so `scripts/workspaces.mjs` (plain Node, no dependency) writes `compose.workspaces.yaml` from the full list of user names given on the command line: `yarn hosted:users mira tomas` (`yarn workspaces` is a command of Yarn itself, so the script could not take that name). It validates each name against the user-name rule, is idempotent, and prints the `docker compose` command to apply the result. The generated file is git-ignored.
 
 A workspace's volume is named after the user and is never removed by the generator or by `docker compose down`; removing a user from the list stops their container and keeps their data until the administrator deletes the volume.
 
@@ -128,13 +128,31 @@ To enable on a server already running 0.2 with accounts:
 
 1. Point two DNS names at the host (`SYNC_HOST`, `WORKSPACE_HOST`) and open ports 80 and 443.
 2. Copy `.env.example` to `.env`; set both hosts and `COMPOSE_PROFILES=hosted`.
-3. `yarn workspaces <user> [<user>...]`, then `docker compose up -d`.
+3. `yarn hosted:users <user> [<user>...]`, then `docker compose up -d --remove-orphans`.
 4. Each user opens the workspace origin, signs in, installs the VaultSync plugin and signs in there.
 
-**Rollback:** remove `COMPOSE_PROFILES` from `.env` and run `docker compose up -d --remove-orphans`. The proxy and workspaces stop; the sync server keeps running on its published port; workspace volumes remain. Existing workspace sessions in `devices` simply expire.
+**Rollback:** remove the hosted settings from `.env`, then run `docker compose --profile hosted down --remove-orphans` and `docker compose up -d`. The proxy and workspaces are removed; the sync server is back on its published port after a few seconds; all volumes remain. (`docker compose up -d --remove-orphans` alone does not do it: Compose leaves containers of an inactive profile running. Found in the trial.) Existing workspace sessions in `devices` simply expire.
+
+## Findings from the trial (task group 4)
+
+Run on 2026-12-05 with Docker Desktop 29.6 on arm64, `lscr.io/linuxserver/obsidian:v1.15.1-ls156` and `caddy:2.11.9-alpine`, two workspaces, a browser signed in as one user, and the headless client as a second device.
+
+- **The placeholder upstream works.** `reverse_proxy {http.request.header.X-Workspace-Upstream}:3000` routes by the header copied from the verification answer. The fallback with generated `handle` blocks was not needed.
+- **The three proxy steps must be in a `route` block.** Caddy's own ordering runs `request_header` after `forward_auth`, which deleted the server's answer and left the upstream empty.
+- **The verification request must not carry `Connection` and `Upgrade`.** Passed on, a WebSocket handshake reaches the server as an upgrade, which its WebSocket handler closes, and the visitor gets 502. The Caddyfile removes both headers from the question (`header_up`). With that, the desktop's WebSocket (`/api/websockets`) connects with a session and is answered 401 without one or from another origin.
+- **The `deploy` folder is mounted, not its two files.** A single-file bind mount kept showing the proxy the old file after an edit.
+- **Isolation holds.** Inside one workspace the other's name does not resolve, and its address on the other network does not answer. A forged `X-Workspace-Upstream` changes nothing. Workspaces publish no host port.
+- **`no-new-privileges` is tolerated and adopted.** Obsidian starts and works with it, and `sudo` in the workspace is refused, so the user is no longer root inside the container. This is stronger than the design assumed; the README was written accordingly.
+- **Memory.** About 190 MB for a workspace nobody has opened, about 410 MB in use with a small vault and the plugin. A limit of 768 MB was enough for that. The default stays `2g`: a limit reserves nothing, and one that is too low kills Obsidian while it is in use.
+- **Sync from inside.** With the plugin in the workspace's vault, a note written on the second device appeared in Obsidian, and a note typed in the browser reached the second device. Two things differed from a real installation: the plugin's files and sign-in were put in place from outside rather than through BRAT and the plugin's sign-in dialog (those are covered by the plugin's own tests and its manual check), and the plugin used `http://vaultsync:8787`, because a `.localhost` name does not lead out of the container. The public sync address needs real DNS and was not tried.
+- **Not tried:** certificates from a public authority (the trial used Caddy's own and plain `http://localhost`), an x86-64 host, and a vault of realistic size.
+
+Two declarations differ from what the tasks first said. The Compose variables are in a section of their own (`compose`) and not in `workspaces`: a section with a switch reports every other variable of it as ignored while the switch is unset, which would have been said about `TZ` on any machine that sets it. And a workspace session is refused as a bearer token outright (`DevicesService.resolve` does not accept the kind), which is more than "the endpoints ignore the cookie".
+
+The sign-in page also carries a "Sign out of this browser" button: the streamed desktop has no place for one.
 
 ## Open Questions
 
 - Should a workspace session last 7 days, or a shorter time? 7 days is assumed.
 - Is "installs the plugin once by hand" acceptable for the first release, or is pre-seeding the plugin into new workspaces wanted? Left out as a non-goal for now.
-- Memory default per workspace: `2g` is a placeholder until the trial in task group 4 measures real use.
+- Memory default per workspace: measured (see the findings above); `2g` is kept as a limit with ample room.

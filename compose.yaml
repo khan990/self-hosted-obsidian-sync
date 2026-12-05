@@ -1,0 +1,60 @@
+# VaultSync with Docker Compose.
+#
+#   docker compose up -d
+#
+# starts the sync server with its API and dashboard, and nothing else.
+#
+# Obsidian in the browser is optional. It adds a reverse proxy and one Obsidian
+# container per chosen user, and is off until .env says otherwise:
+#
+#   COMPOSE_PROFILES=hosted
+#   COMPOSE_FILE=compose.yaml:compose.workspaces.yaml
+#   SYNC_HOST=sync.example.com
+#   WORKSPACE_HOST=obsidian.example.com
+#
+# The per-user file is written by `yarn hosted:users <name> [<name>...]`.
+# Settings are described in .env.example; the README has the whole procedure.
+
+name: vaultsync
+
+services:
+  vaultsync:
+    build: .
+    image: vaultsync:local
+    restart: unless-stopped
+    environment:
+      # Used only for the first start, while the server has no users.
+      VAULTSYNC_ADMIN_PASSWORD: ${VAULTSYNC_ADMIN_PASSWORD:-}
+      VAULTSYNC_ADMIN_USER: ${VAULTSYNC_ADMIN_USER:-admin}
+      # Empty, and so off, unless a workspace host is set.
+      VAULTSYNC_WORKSPACE_ORIGIN: ${WORKSPACE_HOST:+https://${WORKSPACE_HOST}}
+    ports:
+      - "${PORT:-8787}:8787"
+    volumes:
+      - vaultsync-data:/data
+
+  # HTTPS for the sync address and the workspace address, with certificates it obtains itself.
+  proxy:
+    profiles: ["hosted"]
+    image: ${CADDY_IMAGE:-caddy:2.11.9-alpine}
+    restart: unless-stopped
+    depends_on:
+      - vaultsync
+    command: ["caddy", "run", "--config", "/etc/vaultsync/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      # Names ending in .localhost get a certificate from the proxy's own authority: for a trial on one machine.
+      SYNC_HOST: ${SYNC_HOST:-sync.localhost}
+      WORKSPACE_HOST: ${WORKSPACE_HOST:-obsidian.localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # The folder, not the two files: an edited file is then seen without recreating the container.
+      - ./deploy:/etc/vaultsync:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  vaultsync-data:
+  caddy-data:
+  caddy-config:

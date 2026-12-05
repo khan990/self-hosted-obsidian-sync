@@ -9,6 +9,7 @@ import type { ServerOptions } from './config/server-config.ts';
 import { HealthModule } from './health/health.module.ts';
 import { SyncModule } from './sync/sync.module.ts';
 import { VaultsModule } from './vaults/vaults.module.ts';
+import { WorkspaceModule } from './workspace/workspace.module.ts';
 
 /**
  * The whole server:
@@ -19,6 +20,7 @@ import { VaultsModule } from './vaults/vaults.module.ts';
  * - BlobsModule: HTTP upload and download of file contents
  * - CompactionModule: hourly removal of short-lived old versions
  * - HealthModule: /health
+ * - WorkspaceModule: sign-in and the proxy's check for hosted Obsidian; only with a workspace origin
  */
 @Module({})
 export class AppModule {
@@ -34,6 +36,8 @@ export class AppModule {
         BlobsModule,
         CompactionModule,
         HealthModule,
+        // Not registered at all without an origin, so its paths answer 404 like any unknown path.
+        ...(options.workspaceOrigin ? [WorkspaceModule] : []),
       ],
     };
   }

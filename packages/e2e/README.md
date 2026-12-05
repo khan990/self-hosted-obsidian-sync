@@ -30,6 +30,8 @@ The tests import the compiled server and core, so a change in either needs a reb
 | `test/accounts.test.ts` | Accounts: the first-start administrator, sign-in and its throttle, device tokens, revocation and expiry, explicit vaults, roles, attribution, the change counters, the admin API, and an upgrade of a 0.1 data directory. |
 | `test/headless-client.test.ts` | The headless client, spawned as a real process: `login`, `logout`, syncing, and its error cases. |
 | `test/plugin.test.ts` | The plugin's modules that do not need Obsidian: settings and their migration, the join decision, wording, and the activity counters. |
+| `test/workspace.test.ts` | Hosted Obsidian, server side: the switch, the sign-in page, the cookie session, the proxy's check, sign-out, and that the cookie opens nothing else. |
+| `test/hosted.test.ts` | Hosted Obsidian, deployment side: the `yarn hosted:users` generator, the Compose files against the declared settings, the Caddyfile's order of steps. Starts no container. |
 | `test/env.test.ts` | Settings: the `.env` loader and the schema, the real server and client processes started in a folder with a settings file, `.env.example` and `yarn env:check`. |
 | `test/dev/dev.test.ts` | The development commands (`yarn dev` and friends): start, restart on change, clean stop, and installing the plugin into a development vault. |
 | `test/helpers.ts` | The shared harness. Not a test file. |

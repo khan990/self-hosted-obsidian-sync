@@ -11,3 +11,6 @@ tmp/
 
 # Local settings: may hold passwords. .env.example is the committed description.
 .env
+
+# Written by `yarn hosted:users`: the list of hosted workspaces of this installation.
+compose.workspaces.yaml

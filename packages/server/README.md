@@ -15,6 +15,8 @@ Setting up and running a server, the environment variables, Docker and upgrading
 | `/api/admin/*` | Clients, statistics, users, devices and vault members. Administrators only. |
 | `/admin/` | The dashboard, served as static files from `@vaultsync/dashboard`. |
 | `/health` | Answers `ok`. Needs no token. |
+| `/_vaultsync/login`, `/_vaultsync/session`, `/_vaultsync/session/logout` | Sign-in page and session for hosted Obsidian. Only with a workspace origin configured; otherwise 404. |
+| `/api/workspace/verify` | Asked by the reverse proxy before each request to a workspace. Likewise. |
 
 ## Layout
 
@@ -26,13 +28,14 @@ One folder per concern under `src/`, each a NestJS module:
 | `blobs/` | The blob endpoints. |
 | `storage/` | `StoreService` (the SQLite database and its schema upgrades) and `BlobService` (the blob files). |
 | `accounts/` | Users and passwords, signed-in devices and their tokens, vault members and roles, and the first-start administrator. |
-| `auth/` | The sign-in endpoints, the sign-in throttle, and the guards `BearerGuard` and `AdminGuard`. |
+| `auth/` | The sign-in endpoints, `SignInService` (the one credential check, with the throttle), and the guards `BearerGuard` and `AdminGuard`. |
 | `vaults/` | `/api/vaults`. |
 | `stats/` | Reading the change and conflict counters. |
 | `admin/` | `/api/admin`. |
 | `compaction/` | Hourly removal of short-lived old versions. |
 | `config/` | `ServerConfig`, the settings, injectable everywhere. |
 | `health/` | `/health`. |
+| `workspace/` | Hosted Obsidian: the sign-in page, the cookie session and the proxy's check. Registered only when `workspaceOrigin` is set. |
 
 `main.ts` is the process entry point: it reads its settings from the environment and from `.env` (through `serverSection` in `@vaultsync/core/settings`), refuses to start when one is invalid, and starts listening. `server.ts` builds the application and is what other code imports. To add a feature, add a folder with its own module and list it in `app.module.ts`.
 

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>No workspace · VaultSync</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;align-items:center;justify-content:center;padding:16px;background:#F4F1EA;color:#23282B;
+font:15px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{width:100%;max-width:400px;background:#FBFAF6;border:1px solid #DDD8CC;border-radius:10px;padding:28px}
+.mark{font:500 12px/1 ui-monospace,"IBM Plex Mono",Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:#667073}
+h1{font-size:22px;line-height:1.25;font-weight:600;margin:10px 0 8px}
+p{margin:0 0 10px;color:#4A5356}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+button{height:40px;padding:0 16px;font:inherit;font-weight:600;border-radius:6px;cursor:pointer}
+button:focus-visible{outline:2px solid #2F7F73;outline-offset:2px}
+#again{color:#fff;background:#2F7F73;border:0}
+#out{color:#23282B;background:none;border:1px solid #DDD8CC}
+</style>
+</head>
+<body>
+<main>
+<div class="mark">VaultSync</div>
+<h1>No workspace is running for your account</h1>
+<p>You are signed in, but there is no Obsidian workspace to open. Either none has been set up for your account, or it is stopped or still starting.</p>
+<p>Your administrator can set one up. Your notes are not affected: they keep syncing on your other devices.</p>
+<div class="row">
+<button id="again" type="button">Try again</button>
+<button id="out" type="button">Sign out</button>
+</div>
+</main>
+<script>
+document.getElementById('again').addEventListener('click', function () { location.reload(); });
+document.getElementById('out').addEventListener('click', function () {
+  fetch('/_vaultsync/session/logout', { method: 'POST', credentials: 'same-origin' }).then(function () {
+    location.replace('/_vaultsync/login');
+  });
+});
+</script>
+</body>
+</html>

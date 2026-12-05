@@ -52,6 +52,8 @@ export async function createApp(options: ServerOptions): Promise<NestExpressAppl
   });
   // Only under /api: a blob upload must reach its controller unparsed, whatever its content type.
   app.use('/api', json({ limit: MAX_JSON_BYTES }));
+  // The workspace sign-in posts JSON too, on the workspace origin, outside /api.
+  if (options.workspaceOrigin) app.use('/_vaultsync/session', json({ limit: MAX_JSON_BYTES }));
   const dashboardDir = options.dashboardDir ?? builtDashboard();
   if (dashboardDir && existsSync(nodePath.join(dashboardDir, 'index.html'))) {
     app.useStaticAssets(dashboardDir, {
