@@ -11,6 +11,8 @@ Self-hosted realtime sync for Obsidian vaults: one small Node server, one Obsidi
   - An edit always beats a concurrent delete.
 - Changes are pushed to other devices over a WebSocket as you type: the plugin sends a note's text about 150 ms after a keystroke, without waiting for Obsidian to save it, and updates open notes on other devices in place. On every (re)connect a device catches up on missed changes and rescans its vault, so being offline needs no special handling.
 - Sync is paused, not propagated, when most of a vault's files vanish locally.
+- Every person has an account. A device signs in with a username and password and gets its own token, which can be revoked without affecting any other device. Each vault has members with a role: owners and editors can change it, readers only receive it.
+- An admin dashboard at `/admin` shows who is connected, how much each user and machine changed, and the vaults, and is where users and vault members are managed.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the internals, with flow charts.
 
@@ -20,19 +22,48 @@ The server is a [NestJS](https://nestjs.com) application. Requires Node 24 or ne
 
 ```sh
 npm ci
-VAULTSYNC_TOKEN='a-long-random-secret' VAULTSYNC_DATA=./data PORT=8787 npm run server
+npm run build:dashboard
+VAULTSYNC_ADMIN_PASSWORD='a-long-password' VAULTSYNC_DATA=./data PORT=8787 npm run server
 ```
 
-`npm run server` compiles the server into `dist/` and starts it. To start an already compiled server without rebuilding, use `npm start`.
+`npm run server` compiles the server into `dist/` and starts it. To start an already compiled server without rebuilding, use `npm start`. `npm run build:dashboard` builds the admin dashboard into `dist/dashboard`; without it the server runs normally and `/admin` answers 404.
 
-Or with Docker:
+Or with Docker, which builds both:
 
 ```sh
 docker build -t vaultsync .
-docker run -d -p 8787:8787 -v vaultsync-data:/data -e VAULTSYNC_TOKEN='a-long-random-secret' vaultsync
+docker run -d -p 8787:8787 -v vaultsync-data:/data -e VAULTSYNC_ADMIN_PASSWORD='a-long-password' vaultsync
 ```
 
-Put it behind an HTTPS reverse proxy (Caddy, nginx) that forwards WebSocket upgrades; Obsidian mobile requires HTTPS. To back up, copy the data directory.
+| Variable | Meaning |
+| --- | --- |
+| `VAULTSYNC_ADMIN_PASSWORD` | Password of the first administrator, at least 12 characters. Needed only for the first start, while the server has no users; ignored afterwards. |
+| `VAULTSYNC_ADMIN_USER` | Name of the first administrator. Default `admin`. |
+| `VAULTSYNC_DATA` | Data directory. Default `./data`. |
+| `PORT` | Default `8787`. |
+
+Put it behind an HTTPS reverse proxy (Caddy, nginx) that forwards WebSocket upgrades; Obsidian mobile requires HTTPS, and passwords and tokens must not travel over plain HTTP. To back up, copy the data directory.
+
+### Users and vaults
+
+Open `https://your-server/admin` and sign in as the administrator. From there:
+
+- **Users:** create an account for each person. Only administrators create accounts; there is no self-registration. An administrator can also reset a password, disable a user, and revoke a single device (a lost phone, say).
+- **Vaults:** add users to a vault as owner, editor or reader. A user can also create a vault themselves from the plugin, and then owns it; adding further members is done here.
+- **Overview and Clients:** which machines are connected to which vault, and how many changes and conflicts each user and machine produced today or over the last 7 or 30 days.
+
+A user's password is stored only as a salted scrypt hash, and a device's token only as a SHA-256 hash.
+
+### Upgrading from 0.1
+
+Version 0.2 replaces the shared `VAULTSYNC_TOKEN` with user accounts. Upgrade the server first, then the clients.
+
+1. Stop the server and copy the data directory as a backup.
+2. Start 0.2 with `VAULTSYNC_ADMIN_PASSWORD` set and `VAULTSYNC_TOKEN` removed. The database is upgraded in place, and the administrator becomes the owner of every existing vault. Vault contents, history and sequence numbers are not touched.
+3. In `/admin`, create the users and add each to their vaults.
+4. Update the plugin on each device and sign in. Sync resumes from where the device left off; nothing is downloaded again.
+
+Until a device signs in, a 0.1 plugin shows a sync error and changes nothing locally. To roll back, start 0.1 again on the same data directory with the old `VAULTSYNC_TOKEN` (and downgrade the plugins): the upgrade only adds tables and columns, which 0.1 ignores.
 
 ## Obsidian plugin
 
@@ -44,7 +75,8 @@ Put it behind an HTTPS reverse proxy (Caddy, nginx) that forwards WebSocket upgr
 2. Open Settings → BRAT and choose "Add beta plugin".
 3. Paste this repository's address, `https://github.com/<user>/<repo>`, pick "Latest version" and confirm.
 4. Enable VaultSync under Settings → Community plugins.
-5. Open Settings → VaultSync, fill in the server URL, token and a vault name, then turn on "Enable sync". Use the same vault name on every device.
+5. Open Settings → VaultSync and choose "Sign in". Enter the server address, your username and password, and a name for this device.
+6. Pick the vault to sync from the list the server shows, or start a new vault from the current folder. In an empty Obsidian vault the chosen vault is downloaded; in a folder that already has notes you are asked to confirm that they will be merged with the vault.
 
 Repeat on each device. BRAT checks for new releases when Obsidian starts; to update at once, run the command "BRAT: Check for updates to all beta plugins and UPDATE".
 
@@ -83,15 +115,22 @@ The changelog is built from commit messages, so write them as [Conventional Comm
 npm run build:plugin
 ```
 
-Copy `dist/plugin/main.js` and `dist/plugin/manifest.json` into `<vault>/.obsidian/plugins/vaultsync/`, enable the plugin, then fill in the server URL, token and a vault name in its settings and turn on "Enable sync". Use the same vault name on every device.
+Copy `dist/plugin/main.js` and `dist/plugin/manifest.json` into `<vault>/.obsidian/plugins/vaultsync/`, enable the plugin, then choose "Sign in" in its settings and pick a vault, as described above.
 
 ## Headless client
 
 Keeps a plain folder in sync, for a server-side mirror or backups:
 
 ```sh
-VAULTSYNC_TOKEN=... npm run client -- --url https://sync.example.com --vault notes --dir /path/to/folder
+# Once: sign in. Asks for the password (or reads VAULTSYNC_PASSWORD) and lists your vaults.
+npm run client -- login --url https://sync.example.com --user mira --dir /path/to/folder
+# Then run the mirror.
+npm run client -- --url https://sync.example.com --vault notes --dir /path/to/folder
+# To sign this folder out again:
+npm run client -- logout --dir /path/to/folder
 ```
+
+`login` saves a device token (never the password) in `.vaultsync/credentials.json` inside the folder, readable only by you. Where a file is impractical, pass the token in `VAULTSYNC_DEVICE_TOKEN` instead.
 
 ## Development
 
@@ -99,21 +138,28 @@ VAULTSYNC_TOKEN=... npm run client -- --url https://sync.example.com --vault not
 npm test          # end-to-end tests: real server, two or more simulated devices
 npm run typecheck
 npm run build:server   # compile the server only (tests and typecheck do this themselves)
+npm run build:dashboard   # bundle the admin dashboard into dist/dashboard
 ```
 
 The server is laid out as NestJS modules under `src/server/`, one folder per concern:
 
 | Folder | What it holds |
 | --- | --- |
-| `sync/` | The WebSocket gateway on `/ws`: `hello`, `push`, and sending changes to the other devices. |
+| `sync/` | The WebSocket gateway on `/ws`: `hello`, `push`, and sending changes to the other devices. Also who is connected. |
 | `blobs/` | HTTP upload and download of file contents. |
-| `storage/` | The SQLite store (heads and history) and the blob files on disk. |
-| `auth/` | The token check, and the guard that protects the HTTP endpoints. |
+| `storage/` | The SQLite database (heads, history, and the tables the other modules use) and the blob files on disk. |
+| `accounts/` | Users and their passwords, signed-in devices and their tokens, vault members and roles, and the first-start administrator. |
+| `auth/` | Sign-in and sign-out under `/api/auth`, the sign-in throttle, and the guards that check a request's token. |
+| `vaults/` | `/api/vaults`: the vaults a user can sync, and creating one. |
+| `stats/` | Reading the change and conflict counters. |
+| `admin/` | `/api/admin`: what the dashboard reads and changes. |
 | `compaction/` | Hourly removal of short-lived old versions. |
 | `config/` | The server's settings, injectable everywhere as `ServerConfig`. |
 | `health/` | `/health`. |
 
 To add a feature, add a folder with its own module and list it in `src/server/app.module.ts`. Server code uses decorators, so unlike the plugin and the headless client it cannot run straight from the `.ts` files.
+
+The dashboard lives in `src/dashboard/` (React, MUI, TanStack Query) and is bundled by esbuild; the server serves the result as static files.
 
 ## Specifications
 
@@ -146,7 +192,7 @@ A new feature starts as a change proposal under `openspec/changes/`, which is me
 - Syncing `.obsidian` settings, plugins and themes (all dot-folders are skipped).
 - End-to-end encryption: the server stores file contents in plain form.
 - A UI for browsing and restoring old versions (the history is kept in `vaultsync.db` and the blob folder; after an hour, versions that were replaced within five minutes are removed).
-- Per-user accounts: one token grants access to every vault on the server.
+- Users changing their own password (an administrator resets it), and vault owners managing members themselves (an administrator does).
 - Empty folders are not synced.
 
 ## License

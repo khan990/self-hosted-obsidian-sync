@@ -1,12 +1,13 @@
-# Stage 1: compile the server (NestJS needs a TypeScript build).
+# Stage 1: compile the server (NestJS needs a TypeScript build) and bundle the dashboard.
 FROM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY tsconfig.json tsconfig.server.json ./
+COPY tsconfig.json tsconfig.server.json tsconfig.dashboard.json esbuild.config.mjs ./
 COPY src/core src/core
 COPY src/server src/server
-RUN npm run build:server
+COPY src/dashboard src/dashboard
+RUN npm run build:server && npm run build:dashboard
 
 # Stage 2: the runtime image, with production dependencies only.
 FROM node:26-slim
