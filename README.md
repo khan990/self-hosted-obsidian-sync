@@ -50,20 +50,30 @@ Repeat on each device. BRAT checks for new releases when Obsidian starts; to upd
 
 BRAT downloads `main.js` and `manifest.json` from the assets of a GitHub release, so each version needs one:
 
-1. Raise `version` in `src/plugin/manifest.json` (and `package.json`).
-2. Build the plugin:
+1. Bump the version and update `CHANGELOG.md` with [standard-version](https://github.com/conventional-changelog/standard-version):
+
+   ```sh
+   npm run release                      # the very first time: npm run release -- --first-release
+   ```
+
+   It reads the commits since the last tag, picks the next version, writes it to `package.json`, `package-lock.json` and `src/plugin/manifest.json`, adds the new section to `CHANGELOG.md`, commits and creates a tag equal to the version number (no `v` prefix, which is what BRAT expects). To choose the version yourself: `npm run release -- --release-as 1.0.0`.
+
+2. Build the plugin, so the built `manifest.json` carries the new version:
 
    ```sh
    npm run build:plugin
    ```
 
-3. Commit, push, and create a release whose tag is exactly the version number, with no `v` prefix, attaching the two built files:
+3. Push the commit and tag, then create the GitHub release from that tag, attaching the two built files:
 
    ```sh
-   gh release create 0.1.0 dist/plugin/main.js dist/plugin/manifest.json --title 0.1.0 --notes "First release"
+   git push --follow-tags origin main
+   gh release create 0.1.0 dist/plugin/main.js dist/plugin/manifest.json --title 0.1.0 --notes "See CHANGELOG.md"
    ```
 
 The repository must be public, and the release must not be a draft.
+
+The changelog is built from commit messages, so write them as [Conventional Commits](https://www.conventionalcommits.org): `fix: ...` and `feat: ...` appear in the changelog, and `feat!: ...` or a `BREAKING CHANGE:` footer marks a breaking change.
 
 ### Install by hand
 
