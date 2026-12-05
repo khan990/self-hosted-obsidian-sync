@@ -2,8 +2,8 @@ Every group ends with the whole suite passing. Nothing in groups 2 to 8 changes 
 
 ## 1. Prerequisites
 
-- [ ] 1.1 Sync the `add-user-accounts` spec deltas into `openspec/specs/` (the change itself stays open for its two manual checks), so that `admin-dashboard` and the updated `server-runtime` exist as main specs
-- [ ] 1.2 Record the baseline on `main`: number of passing tests, size of `dist/plugin/main.js`, and the list of files in `dist/dashboard`
+- [x] 1.1 Sync the `add-user-accounts` spec deltas into `openspec/specs/` (the change itself stays open for its two manual checks), so that `admin-dashboard` and the updated `server-runtime` exist as main specs
+- [x] 1.2 Record the baseline on `main`: number of passing tests, size of `dist/plugin/main.js`, and the list of files in `dist/dashboard`
 
 ## 2. Yarn at the root
 
