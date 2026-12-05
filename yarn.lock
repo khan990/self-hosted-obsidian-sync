@@ -3861,6 +3861,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "vaultsync@workspace:."
   dependencies:
+    "@vaultsync/core": "workspace:*"
     standard-version: "npm:^9.5.0"
     typescript: "npm:^5.8.0"
   languageName: unknown

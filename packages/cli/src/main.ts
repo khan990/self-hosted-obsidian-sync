@@ -10,7 +10,9 @@ import * as nodePath from 'node:path';
 import { parseArgs } from 'node:util';
 import { ApiError, listVaults, login, logout } from '@vaultsync/core/api';
 import { SyncEngine } from '@vaultsync/core/engine';
+import { ConfigError, loadEnv, readSection } from '@vaultsync/core/env';
 import { JsonStateStore, NodeFS } from '@vaultsync/core/nodefs';
+import { clientSection } from '@vaultsync/core/settings';
 
 const USAGE = `usage:
   node packages/cli/src/main.ts login --url <server> --user <name> --dir <folder> [--device <name>]
@@ -19,7 +21,11 @@ const USAGE = `usage:
   node packages/cli/src/main.ts --url <server> --vault <name> --dir <folder> [--device <name>]
       sync <folder> with the vault, using the token saved by login or VAULTSYNC_DEVICE_TOKEN
   node packages/cli/src/main.ts logout --dir <folder>
-      revoke the saved token and delete it`;
+      revoke the saved token and delete it
+
+Each option can also be set as a variable, in the environment or in a .env file in the
+folder this is started from: VAULTSYNC_URL, VAULTSYNC_USER, VAULTSYNC_VAULT, VAULTSYNC_DIR,
+VAULTSYNC_DEVICE. An option on the command line wins.`;
 
 interface Credentials {
   url: string;
@@ -122,7 +128,7 @@ async function runLogin(values: Options): Promise<void> {
   const dir = nodePath.resolve(values.dir);
   const url = values.url.trim().replace(/\/+$/, '');
   // Used for the one request below and never written anywhere.
-  let password = process.env.VAULTSYNC_PASSWORD ?? '';
+  let password = settings.VAULTSYNC_PASSWORD ?? '';
   if (!password) {
     try {
       password = await askPassword();
@@ -193,7 +199,7 @@ async function runLogout(values: Options): Promise<void> {
 async function runSync(values: Options): Promise<void> {
   if (!values.url || !values.vault || !values.dir) usage();
   const dir = nodePath.resolve(values.dir);
-  const token = process.env.VAULTSYNC_DEVICE_TOKEN || (await readCredentials(dir))?.token;
+  const token = settings.VAULTSYNC_DEVICE_TOKEN || (await readCredentials(dir))?.token;
   if (!token) usage();
 
   const engine = new SyncEngine({
@@ -227,6 +233,20 @@ async function runSync(values: Options): Promise<void> {
 
 type Options = { url?: string; user?: string; vault?: string; dir?: string; device?: string };
 
+/** Settings come from the environment and from `.env` in the folder the client is started in. */
+function readSettings() {
+  try {
+    return readSection(clientSection, loadEnv());
+  } catch (err) {
+    if (!(err instanceof ConfigError)) throw err;
+    console.error('The client was not started, because of its settings:');
+    for (const problem of err.problems) console.error(`  ${problem}`);
+    process.exit(1);
+  }
+}
+
+const settings = readSettings();
+
 let parsed: { values: Options; positionals: string[] };
 try {
   parsed = parseArgs({
@@ -245,9 +265,18 @@ try {
   usage();
 }
 
+// An option on the command line wins over its variable.
+const options: Options = {
+  url: parsed.values.url ?? settings.VAULTSYNC_URL,
+  user: parsed.values.user ?? settings.VAULTSYNC_USER,
+  vault: parsed.values.vault ?? settings.VAULTSYNC_VAULT,
+  dir: parsed.values.dir ?? settings.VAULTSYNC_DIR,
+  device: parsed.values.device ?? settings.VAULTSYNC_DEVICE,
+};
+
 const [command, ...rest] = parsed.positionals;
 if (rest.length > 0) usage();
-if (command === undefined) await runSync(parsed.values);
-else if (command === 'login') await runLogin(parsed.values);
-else if (command === 'logout') await runLogout(parsed.values);
+if (command === undefined) await runSync(options);
+else if (command === 'login') await runLogin(options);
+else if (command === 'logout') await runLogout(options);
 else usage();

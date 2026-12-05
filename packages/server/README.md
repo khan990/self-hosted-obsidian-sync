@@ -34,7 +34,7 @@ One folder per concern under `src/`, each a NestJS module:
 | `config/` | `ServerConfig`, the settings, injectable everywhere. |
 | `health/` | `/health`. |
 
-`main.ts` is the process entry point: it reads the environment and starts listening. `server.ts` builds the application and is what other code imports. To add a feature, add a folder with its own module and list it in `app.module.ts`.
+`main.ts` is the process entry point: it reads its settings from the environment and from `.env` (through `serverSection` in `@vaultsync/core/settings`), refuses to start when one is invalid, and starts listening. `server.ts` builds the application and is what other code imports. To add a feature, add a folder with its own module and list it in `app.module.ts`.
 
 ## Embedding
 
@@ -64,6 +64,7 @@ yarn workspace @vaultsync/server typecheck
 
 ## Things to know
 
+- **Only `main.ts` reads variables.** `createSyncServer(options)` takes everything as options and looks at neither the environment nor a `.env`, which is what keeps the tests independent of the machine they run on. A new setting is declared in `packages/core/src/settings.ts`, read in `main.ts`, and passed down as an option.
 - **It must be compiled before it runs.** NestJS uses decorators, which Node cannot run from TypeScript source. This is the only package allowed to use them.
 - **The data directory is a compatibility surface.** Schema upgrades in `StoreService` only add tables and nullable columns, so an older release can still open a newer database (see `openspec/specs/version-store`).
 - **JSON bodies are parsed only under `/api`.** A blob upload must reach its controller unparsed, whatever content type it claims.

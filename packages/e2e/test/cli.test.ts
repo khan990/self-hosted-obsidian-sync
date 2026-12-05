@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 import { PASSWORD, api, createHarness, waitFor } from './helpers.ts';
 import type { Harness } from './helpers.ts';
 
-const REPO = nodePath.join(nodePath.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CLI = fileURLToPath(import.meta.resolve('@vaultsync/cli/main'));
 
 let h: Harness;
@@ -41,7 +40,8 @@ interface Run {
 /** Start the client with a clean environment: nothing of the developer's own leaks in. */
 function start(args: string[], env: Record<string, string> = {}, input?: string): Run {
   const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('VAULTSYNC_')));
-  const child = spawn(process.execPath, [CLI, ...args], { cwd: REPO, env: { ...clean, ...env } });
+  // Started in a temporary folder, so a settings file at the repository root is not read either.
+  const child = spawn(process.execPath, [CLI, ...args], { cwd: h.root, env: { ...clean, ...env } });
   children.push(child);
   let stdout = '';
   let stderr = '';
