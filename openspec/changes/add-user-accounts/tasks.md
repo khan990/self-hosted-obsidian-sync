@@ -69,14 +69,14 @@ Groups 1 to 5 are the server and must be done in order. Groups 6 (dashboard) and
 
 ## 8. Plugin and CLI
 
-- [ ] 8.1 Change the plugin settings shape to `{serverUrl, token, user, vault, device, enabled, background}` and add the 0.1 migration (token without user means signed out; keep URL, vault and device as suggestions)
-- [ ] 8.2 Build the sign-in modal: fields, debounced `/health` probe, messages for 401, 404 and 429, platform from Obsidian's `Platform`
-- [ ] 8.3 Build the vault picker modal: list with role, file count, size and last change, empty state, "Start a new vault from this folder" with name entry and the 409 message
-- [ ] 8.4 Add the confirmation for joining a folder that has files and no saved state for the chosen vault
-- [ ] 8.5 Build the first-sync progress modal driven by `onProgress`, closable without stopping sync
-- [ ] 8.6 Rebuild the settings tab: signed-out and signed-in views, "Switch", today's sent and received counts, "Sign out of this device", read-only marking in settings and status bar
-- [ ] 8.7 Style the modals with Obsidian's CSS variables so they follow the user's theme, using the Paper designs "Plugin / 1" to "Plugin / 4" for layout
-- [ ] 8.8 Add `login` and `logout` to the CLI, the credentials file with mode 600, `VAULTSYNC_DEVICE_TOKEN`, and the updated usage text; remove `--token` and `VAULTSYNC_TOKEN`
+- [x] 8.1 Change the plugin settings shape to `{serverUrl, token, user, vault, device, enabled, background}` and add the 0.1 migration (token without user means signed out; keep URL, vault and device as suggestions)
+- [x] 8.2 Build the sign-in modal: fields, debounced `/health` probe, messages for 401, 404 and 429, platform from Obsidian's `Platform`
+- [x] 8.3 Build the vault picker modal: list with role, file count, size and last change, empty state, "Start a new vault from this folder" with name entry and the 409 message
+- [x] 8.4 Add the confirmation for joining a folder that has files and no saved state for the chosen vault
+- [x] 8.5 Build the first-sync progress modal driven by `onProgress`, closable without stopping sync
+- [x] 8.6 Rebuild the settings tab: signed-out and signed-in views, "Switch", today's sent and received counts, "Sign out of this device", read-only marking in settings and status bar
+- [x] 8.7 Style the modals with Obsidian's CSS variables so they follow the user's theme, using the Paper designs "Plugin / 1" to "Plugin / 4" for layout
+- [x] 8.8 Add `login` and `logout` to the CLI, the credentials file with mode 600, `VAULTSYNC_DEVICE_TOKEN`, and the updated usage text; remove `--token` and `VAULTSYNC_TOKEN`
 - [ ] 8.9 Build the plugin and check it by hand in Obsidian: sign in from an empty vault, pick a vault, watch the first sync, switch vaults in a folder with notes, sign out, and upgrade from saved 0.1 settings
 
 ## 9. Release
