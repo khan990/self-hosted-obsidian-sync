@@ -1,0 +1,71 @@
+# @vaultsync/server
+
+The VaultSync server: a [NestJS](https://nestjs.com) application that serves sync over a WebSocket, file contents and the API over HTTP, and the admin dashboard, all on one port. It keeps everything in one data directory: a SQLite database and a folder of blobs.
+
+Setting up and running a server, the environment variables, Docker and upgrading are covered in the [root README](../../README.md#server). This page is about the code.
+
+## What it serves
+
+| Path | What |
+| --- | --- |
+| `/ws` | The sync WebSocket: `hello`, `push`, and changes sent to the other devices. |
+| `/v/:vault/blob/:hash` | Upload and download of file contents too large for a WebSocket message. |
+| `/api/auth/login`, `/api/auth/logout`, `/api/me` | Signing in and out. |
+| `/api/vaults` | The vaults the signed-in user can sync, and creating one. |
+| `/api/admin/*` | Clients, statistics, users, devices and vault members. Administrators only. |
+| `/admin/` | The dashboard, served as static files from `@vaultsync/dashboard`. |
+| `/health` | Answers `ok`. Needs no token. |
+
+## Layout
+
+One folder per concern under `src/`, each a NestJS module:
+
+| Folder | What it holds |
+| --- | --- |
+| `sync/` | The WebSocket gateway, and `RoomsService`, which knows who is connected to which vault. |
+| `blobs/` | The blob endpoints. |
+| `storage/` | `StoreService` (the SQLite database and its schema upgrades) and `BlobService` (the blob files). |
+| `accounts/` | Users and passwords, signed-in devices and their tokens, vault members and roles, and the first-start administrator. |
+| `auth/` | The sign-in endpoints, the sign-in throttle, and the guards `BearerGuard` and `AdminGuard`. |
+| `vaults/` | `/api/vaults`. |
+| `stats/` | Reading the change and conflict counters. |
+| `admin/` | `/api/admin`. |
+| `compaction/` | Hourly removal of short-lived old versions. |
+| `config/` | `ServerConfig`, the settings, injectable everywhere. |
+| `health/` | `/health`. |
+
+`main.ts` is the process entry point: it reads the environment and starts listening. `server.ts` builds the application and is what other code imports. To add a feature, add a folder with its own module and list it in `app.module.ts`.
+
+## Embedding
+
+The package's one export is the server as a plain object, which is how the tests start it:
+
+```ts
+import { createSyncServer } from '@vaultsync/server';
+
+const server = await createSyncServer({
+  dataDir: './data',
+  admin: { user: 'admin', password: 'at-least-12-characters' }, // used only while there are no users
+});
+server.http.listen(8787);
+// later: await server.compact(); await server.close();
+```
+
+## Commands
+
+Run from the repository root:
+
+```sh
+yarn build:server   # compile core, then this package, to dist/
+yarn server         # build, then start
+yarn start          # start an already built server
+yarn workspace @vaultsync/server typecheck
+```
+
+## Things to know
+
+- **It must be compiled before it runs.** NestJS uses decorators, which Node cannot run from TypeScript source. This is the only package allowed to use them.
+- **The data directory is a compatibility surface.** Schema upgrades in `StoreService` only add tables and nullable columns, so an older release can still open a newer database (see `openspec/specs/version-store`).
+- **JSON bodies are parsed only under `/api`.** A blob upload must reach its controller unparsed, whatever content type it claims.
+- **The dashboard is optional at run time.** The server looks for the `dist` folder of `@vaultsync/dashboard`; when it is missing, `/admin` answers 404 and everything else works.
+- **Production needs little.** `yarn workspaces focus @vaultsync/server --production` installs only this package's run-time dependencies, which is what the Docker image does.
