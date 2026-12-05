@@ -1,0 +1,52 @@
+# The reverse proxy of the "hosted" Compose profile.
+#
+# It never names a user. Which workspace a request goes to is decided by the
+# VaultSync server, from the visitor's session, on every request.
+
+# Sync, the API and the dashboard.
+{$SYNC_HOST} {
+	# The workspace sign-in belongs to the workspace address only.
+	@workspace path /_vaultsync/* /api/workspace/*
+	respond @workspace 404
+
+	reverse_proxy vaultsync:8787
+}
+
+# Obsidian in the browser: one address for everybody.
+{$WORKSPACE_HOST} {
+	# Sign-in and sign-out, for a visitor who has no session yet.
+	handle /_vaultsync/* {
+		reverse_proxy vaultsync:8787
+	}
+
+	handle {
+		# `route` keeps these three steps in the order written; Caddy would otherwise
+		# sort the first one after the second and delete the server's answer.
+		route {
+			# Whatever the visitor claims about their workspace is dropped first.
+			request_header -X-Workspace-Upstream
+
+			# Ask the server who this is. Anything but a 2xx answer (a redirect to
+			# sign-in, or 401) goes back to the visitor and the request ends here.
+			forward_auth vaultsync:8787 {
+				uri /api/workspace/verify
+				copy_headers X-Workspace-Upstream
+				# The question is a plain request, also when the visitor's is a WebSocket handshake.
+				header_up -Connection
+				header_up -Upgrade
+			}
+
+			# The answer named this user's container, e.g. workspace-mira.
+			reverse_proxy {http.request.header.X-Workspace-Upstream}:3000 {
+				header_up -X-Workspace-Upstream
+			}
+		}
+	}
+
+	# Signed in, but the container is not there or not running.
+	handle_errors 502 503 504 {
+		root * /etc/vaultsync
+		rewrite * /workspace-error.html
+		file_server
+	}
+}

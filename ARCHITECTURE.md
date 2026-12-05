@@ -306,6 +306,43 @@ sequenceDiagram
 
 The dashboard at `/admin` is a static bundle served by the same process, with a Content-Security-Policy that allows nothing from other hosts. It signs in like a device, keeps its token for the browser tab only, and polls the admin API every five seconds for the live views.
 
+## Hosted Obsidian (optional)
+
+Obsidian in the browser is a deployment option, not part of sync. With the `hosted` Compose profile, a reverse proxy and one Obsidian container ("workspace") per chosen user run beside the server. Nothing in the wire protocol knows about it: the plugin inside a workspace is an ordinary device.
+
+```mermaid
+flowchart LR
+    B["Browser"]
+    D["Devices<br/>(plugin, headless client)"]
+
+    subgraph Host["Docker host, profile: hosted"]
+        P["proxy (Caddy)<br/>ports 80, 443"]
+        V["vaultsync<br/>:8787"]
+        subgraph NM["network ws-mira"]
+            WM["workspace-mira<br/>Obsidian + plugin, :3000"]
+        end
+        subgraph NT["network ws-tomas"]
+            WT["workspace-tomas<br/>Obsidian + plugin, :3000"]
+        end
+    end
+
+    D -- "sync host: /ws, /v, /api, /admin" --> P
+    B -- "workspace host" --> P
+    P -- "sync host, and /_vaultsync/* of the workspace host" --> V
+    P -. "1. GET /api/workspace/verify<br/>(the visitor's cookie)" .-> V
+    V -. "2. 200, X-Workspace-Upstream: workspace-mira" .-> P
+    P -- "3. the request, to that container" --> WM
+    P --> WT
+    WM -- "sync, as device of mira" --> V
+    WT -- "sync, as device of tomas" --> V
+```
+
+- **The proxy never names a user.** For every request on the workspace host it first asks the server (`forward_auth`). The server reads the session cookie and answers with the name of that user's container, which the proxy then uses as the upstream. A header of that name sent by the visitor is deleted before the question is asked. Without a session the answer is a redirect to the sign-in page for a page load and 401 for anything else, and the request goes no further.
+- **The session** is a row in `devices` of kind `workspace`, valid for seven days, created by `POST /_vaultsync/session` with the same credential check and throttle as device sign-in. It travels as a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, host-only) because the streamed desktop's page, asset and WebSocket requests cannot carry a bearer header. `DevicesService.resolve`, which the API, the blob endpoints and `/ws` use, does not accept this kind; only `resolveWorkspace` does, and only the verification and sign-out endpoints call it. As a second check, a request that names another site as its `Origin` is refused.
+- **One network per workspace** (`ws-<user>`), joined by that workspace, the proxy and the server. Docker neither resolves names nor routes between these networks, so a workspace cannot open another's desktop, which listens without any authentication of its own. Workspaces publish no host port.
+- **The list of workspaces is static.** `scripts/workspaces.mjs` writes `compose.workspaces.yaml` from the complete list of user names. The server does not start containers and has no access to Docker.
+- **Off means absent.** Without `VAULTSYNC_WORKSPACE_ORIGIN` the server does not register `WorkspaceModule`, and its paths answer 404 like any unknown path. Without the Compose profile, only the server's container exists.
+
 ## Safety rules
 
 | Rule | Where | Why |
@@ -332,6 +369,6 @@ The dashboard at `/admin` is a static bundle served by the same process, with a 
 
 ## Tests
 
-`packages/e2e/test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `yarn test` builds first. `packages/e2e/test/accounts.test.ts` covers accounts the same way: the first-start administrator, sign-in and its throttle, token replacement, revocation and expiry, explicit vaults, roles on the WebSocket and on blobs, attribution, counters and their survival of compaction, the admin API, and an upgrade of a hand-built 0.1 data directory. `packages/e2e/test/helpers.ts` holds the shared harness.
+`packages/e2e/test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `yarn test` builds first. `packages/e2e/test/accounts.test.ts` covers accounts the same way: the first-start administrator, sign-in and its throttle, token replacement, revocation and expiry, explicit vaults, roles on the WebSocket and on blobs, attribution, counters and their survival of compaction, the admin API, and an upgrade of a hand-built 0.1 data directory. `packages/e2e/test/workspace.test.ts` covers the hosted-Obsidian endpoints with the requests a proxy and a browser would send, and `packages/e2e/test/hosted.test.ts` the generator and the Compose and Caddy files; neither starts a container, and the setup as a whole was tried by hand (see the `add-hosted-workspaces` change). `packages/e2e/test/helpers.ts` holds the shared harness.
 
 The Obsidian adapter (`ObsidianFS`), including the editor handling described above, is not covered by automated tests.

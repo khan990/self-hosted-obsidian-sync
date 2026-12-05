@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
-import { ConfigError, loadEnv, notices, readSection } from '@vaultsync/core/env';
+import { ConfigError, loadEnv, notices, readSection, sectionProblems } from '@vaultsync/core/env';
 import type { Loaded } from '@vaultsync/core/env';
-import { alsoKnown, sections, serverSection } from '@vaultsync/core/settings';
+import { alsoKnown, sections, serverSection, workspacesSection } from '@vaultsync/core/settings';
 import { createApp } from './server.ts';
 
 const log = (message: string): void => console.log(`${new Date().toISOString()} ${message}`);
@@ -10,7 +10,11 @@ const log = (message: string): void => console.log(`${new Date().toISOString()} 
 function readSettings() {
   try {
     const loaded = loadEnv();
-    return { loaded, settings: readSection(serverSection, loaded) };
+    // Every mistake at once, whichever part it is in.
+    const problems = [serverSection, workspacesSection].flatMap((section) => sectionProblems(section, loaded));
+    if (problems.length > 0) throw new ConfigError(problems);
+    // Null while VAULTSYNC_WORKSPACE_ORIGIN is not set: that part is then not set up at all.
+    return { loaded, settings: readSection(serverSection, loaded), workspaces: readSection(workspacesSection, loaded) };
   } catch (err) {
     if (!(err instanceof ConfigError)) throw err;
     console.error('The server was not started, because of its settings:');
@@ -32,7 +36,7 @@ function warnIfReadableByOthers(loaded: Loaded): void {
 }
 
 // Validated before anything is created: a mistake in the settings leaves no trace on disk.
-const { loaded, settings } = readSettings();
+const { loaded, settings, workspaces } = readSettings();
 const port = settings.PORT;
 const dataDir = settings.VAULTSYNC_DATA;
 
@@ -48,11 +52,13 @@ const password = settings.VAULTSYNC_ADMIN_PASSWORD;
 const admin = password ? { user: settings.VAULTSYNC_ADMIN_USER, password } : undefined;
 
 try {
-  const app = await createApp({ dataDir, admin, log });
+  const workspaceOrigin = workspaces?.VAULTSYNC_WORKSPACE_ORIGIN;
+  const app = await createApp({ dataDir, admin, log, ...(workspaceOrigin ? { workspaceOrigin } : {}) });
   // Close the database and the connections cleanly on SIGINT and SIGTERM.
   app.enableShutdownHooks();
   await app.listen(port);
   console.log(`vaultsync server listening on :${port}, data in ${dataDir}`);
+  if (workspaceOrigin) log(`hosted workspaces are on: sign-in for ${workspaceOrigin}`);
 } catch (err) {
   console.error(err instanceof Error ? err.message : err);
   process.exit(1);

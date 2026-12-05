@@ -24,6 +24,7 @@
     "typecheck": "yarn build:server && yarn workspaces foreach --all --exclude vaultsync run typecheck",
     "test": "yarn build:server && yarn workspace @vaultsync/e2e test && yarn workspace @vaultsync/e2e test:dev",
     "env:check": "yarn build:core && node scripts/env-check.mjs",
+    "hosted:users": "node scripts/workspaces.mjs",
     "release": "standard-version"
   },
   "devDependencies": {

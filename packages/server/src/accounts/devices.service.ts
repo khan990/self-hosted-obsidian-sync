@@ -2,7 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { StoreService } from '../storage/store.service.ts';
 
-export type DeviceKind = 'device' | 'web';
+/** `workspace` is a browser session for a hosted Obsidian: carried in a cookie, never accepted as a bearer token. */
+export type DeviceKind = 'device' | 'web' | 'workspace';
 
 export interface Device {
   id: number;
@@ -31,8 +32,11 @@ interface DeviceRow {
   last_seen_at: number | null;
 }
 
-/** A dashboard session ends by itself; a device's token lasts until it is revoked. */
+/** A dashboard session and a workspace session end by themselves; a device's token lasts until it is revoked. */
 const WEB_SESSION_MS = 12 * 60 * 60 * 1000;
+export const WORKSPACE_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+
+const LIFETIME_MS: Record<DeviceKind, number | null> = { device: null, web: WEB_SESSION_MS, workspace: WORKSPACE_SESSION_MS };
 
 const COLUMNS = 'd.id, d.user, d.name, d.platform, d.kind, d.created_at, d.last_seen_at';
 
@@ -63,7 +67,7 @@ export class DevicesService {
 
   /**
    * Issue a token. A device that signs in again under the same name keeps its
-   * row and gets a new token; each dashboard session is a row of its own.
+   * row and gets a new token; each dashboard session and each workspace session is a row of its own.
    */
   issue(user: string, name: string, platform: string | null, kind: DeviceKind): { token: string; device: Device } {
     const token = randomBytes(32).toString('base64url');
@@ -88,19 +92,32 @@ export class DevicesService {
         .prepare(
           'INSERT INTO devices (user, name, platform, kind, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(user, name, platform, kind, hash, now, kind === 'web' ? now + WEB_SESSION_MS : null);
+        .run(user, name, platform, kind, hash, now, LIFETIME_MS[kind] === null ? null : now + LIFETIME_MS[kind]);
       return Number(result.lastInsertRowid);
     });
     return { token, device: this.get(id)! };
   }
 
-  /** The user and device a token belongs to, or null when it is unknown, revoked, expired or its user is disabled. */
+  /**
+   * The user and device a token belongs to, or null when it is unknown, revoked, expired or its user is disabled.
+   * A workspace session is not a token in this sense: it opens a hosted Obsidian and nothing else.
+   */
   resolve(token: unknown): Identity | null {
+    return this.lookup(token, false);
+  }
+
+  /** The user behind a workspace session cookie, under the same conditions. No other kind of token is accepted. */
+  resolveWorkspace(token: unknown): Identity | null {
+    return this.lookup(token, true);
+  }
+
+  private lookup(token: unknown, workspace: boolean): Identity | null {
     if (typeof token !== 'string' || token.length === 0 || token.length > 256) return null;
     const row = this.store.db
       .prepare(
         `SELECT ${COLUMNS}, u.admin FROM devices d JOIN users u ON u.name = d.user
          WHERE d.token_hash = ? AND d.revoked_at IS NULL AND u.disabled = 0
+           AND d.kind ${workspace ? '=' : '<>'} 'workspace'
            AND (d.expires_at IS NULL OR d.expires_at > ?)`,
       )
       .get(hashToken(token), Date.now()) as unknown as (DeviceRow & { admin: number }) | undefined;

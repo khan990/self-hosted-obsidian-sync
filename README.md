@@ -42,6 +42,20 @@ docker run -d -p 8787:8787 -v vaultsync-data:/data -e VAULTSYNC_ADMIN_PASSWORD='
 | `VAULTSYNC_DATA` | Data directory. Default `./data`. |
 | `PORT` | Default `8787`. |
 
+### Run with Docker Compose
+
+[`compose.yaml`](compose.yaml) does the same as the two Docker commands above, with the settings in `.env`:
+
+```sh
+cp .env.example .env    # then fill in VAULTSYNC_ADMIN_PASSWORD
+chmod 600 .env
+docker compose up -d
+```
+
+This starts one container: the server, with sync, the API and the dashboard on port 8787 (`PORT` in `.env` changes the published port) and its data in the volume `vaultsync-data`. Nothing else is pulled or started. `docker compose logs -f vaultsync` shows its log, and `docker compose up -d --build` rebuilds it after an update.
+
+The same file can also run Obsidian in the browser for chosen users. That is off unless you turn it on: see [Obsidian in the browser](#obsidian-in-the-browser-optional).
+
 ### Configuration
 
 Settings can be typed on the command line as above, or kept in a file:
@@ -57,7 +71,7 @@ yarn server
 - **Read from the folder a program is started in.** The server and the headless client read `.env` in their working directory, and never a parent folder's. `VAULTSYNC_ENV_FILE` names a different file.
 - **The real environment wins.** A variable set in the environment overrides the file, so `PORT=9000 yarn server` works for one run. With Docker, pass the same file as real variables: `docker run --env-file .env ...`.
 - **Checked at start.** An invalid value (a port that is not a number, an address that is not `http://` or `https://`) stops the start with a message naming the variable, before anything is created. Passwords and tokens are never printed.
-- **Optional parts stay off until configured.** A part marked optional in `.env.example` is not set up at all while none of its variables is set. Setting only some of them is treated as a mistake and reported. There are no optional parts yet; Obsidian in the browser will be the first.
+- **Optional parts stay off until configured.** A part marked optional in `.env.example` is not set up at all while none of its variables is set. Setting only some of them is treated as a mistake and reported. Obsidian in the browser is such a part: the server sets up nothing for it until `VAULTSYNC_WORKSPACE_ORIGIN` is set.
 - **Keep to plain `NAME=value` lines** without quotes, so that other tools reading the same file (Docker Compose, for instance) see the same values.
 
 The dashboard and the Obsidian plugin take no variables: the dashboard talks to the server that serves it, and the plugin is set up inside Obsidian.
@@ -84,6 +98,68 @@ Version 0.2 replaces the shared `VAULTSYNC_TOKEN` with user accounts. Upgrade th
 4. Update the plugin on each device and sign in. Sync resumes from where the device left off; nothing is downloaded again.
 
 Until a device signs in, a 0.1 plugin shows a sync error and changes nothing locally. To roll back, start 0.1 again on the same data directory with the old `VAULTSYNC_TOKEN` (and downgrade the plugins): the upgrade only adds tables and columns, which 0.1 ignores.
+
+### Obsidian in the browser (optional)
+
+Obsidian has no web version. This option runs the real Obsidian desktop application in a container on your server, one per user, and shows it in a browser tab (the [`linuxserver/obsidian`](https://docs.linuxserver.io/images/docker-obsidian) image). A user opens one address, signs in with their VaultSync account, and gets their own Obsidian; the VaultSync plugin inside it syncs like on any other device.
+
+It is off by default, and you may never need it: sync and the dashboard do not depend on it. It costs a running desktop application per user, whether or not anyone is looking at it.
+
+| | Measured with Obsidian 1.15.1 on arm64 |
+| --- | --- |
+| A workspace nobody has opened | about 190 MB of memory |
+| A workspace in use, small vault, VaultSync plugin | about 410 MB |
+| The reverse proxy | about 20 MB |
+| Download, once | about 880 MB for the Obsidian image |
+
+Large vaults and community plugins need more. Each workspace is limited to `WORKSPACE_MEMORY` (default `2g`); one that goes over is stopped and restarted, and the others are not affected.
+
+**Turning it on.** You need two DNS names pointing at the server, one for sync and one for the workspaces, and ports 80 and 443 open. The proxy (Caddy) obtains the certificates itself.
+
+1. In `.env`:
+
+   ```sh
+   COMPOSE_PROFILES=hosted
+   COMPOSE_FILE=compose.yaml:compose.workspaces.yaml
+   SYNC_HOST=sync.example.com
+   WORKSPACE_HOST=obsidian.example.com
+   ```
+
+2. Say who gets a workspace. The names are VaultSync user names, and the list is always the complete one:
+
+   ```sh
+   yarn hosted:users mira tomas     # or, without Yarn: node scripts/workspaces.mjs mira tomas
+   docker compose up -d --remove-orphans
+   ```
+
+   This writes `compose.workspaces.yaml` (ignored by Git) and starts the proxy, `workspace-mira` and `workspace-tomas`. Devices now sync with `https://sync.example.com`, and the dashboard is at `https://sync.example.com/admin`.
+
+3. Each user opens `https://obsidian.example.com`, signs in, and creates or opens a vault under `/config`. They install the VaultSync plugin once ([with BRAT](#install-with-brat) or [by hand](#install-by-hand)) and sign in to it with the sync address, `https://sync.example.com`. The workspace then appears in the dashboard as one more device of that user.
+
+**Adding or removing a user.** Run `yarn hosted:users` again with the new complete list, then `docker compose up -d --remove-orphans`. A user left out loses their container and keeps their volume (`vaultsync_workspace-<name>`, holding their Obsidian settings and the vault copy), so adding them back later restores it. Delete the volume yourself with `docker volume rm` when it is no longer wanted. A signed-in user without a workspace sees a page that says so.
+
+**Signing out.** A session lasts seven days. `https://obsidian.example.com/_vaultsync/login` has a "Sign out of this browser" button; use it on a computer that is not yours. Disabling a user in the dashboard ends their sessions at once.
+
+**Turning it off.** Remove the four lines from `.env`, then:
+
+```sh
+docker compose --profile hosted down --remove-orphans
+docker compose up -d
+```
+
+The proxy and the workspaces are removed, the server comes back on its own port after a few seconds, and no volume is deleted. (`docker compose up -d --remove-orphans` alone is not enough here: Compose leaves the containers of a profile that is no longer active running.)
+
+**What protects a workspace, and what does not.**
+
+- The Obsidian image itself has no sign-in: anybody who reaches its port has the desktop. Here nobody reaches it except through the proxy, and the proxy asks the VaultSync server on every request who the visitor is. There is no address that selects another user's workspace; the server names the container from the session, and a header sent by the visitor to the same effect is discarded.
+- Each workspace is on a network of its own, shared only with the proxy and the server. One workspace cannot resolve or connect to another, and none publishes a port on the host.
+- The session is a cookie that scripts cannot read and that other sites cannot cause to be sent (`HttpOnly`, `Secure`, `SameSite=Strict`). It opens the workspace and nothing else: the API, the dashboard and sync do not accept it.
+- **Workspaces are for people you trust.** The desktop includes a terminal, and the user can run any program inside their container and reach the internet from it. The containers run without extra privileges, with `no-new-privileges` (so `sudo` in that terminal does not work), with no access to Docker or to the host's files, and with memory and process limits. That is containment by an ordinary container, not a security boundary against a determined attacker. For a stronger one, run Docker in [rootless mode](https://docs.docker.com/engine/security/rootless/) or with user-namespace remapping.
+- The copy of the vault inside a workspace is stored on the server in plain form, like the sync server's own data.
+
+**Updating the images.** The Obsidian and Caddy images are pinned to a version (see `OBSIDIAN_IMAGE` and `CADDY_IMAGE` in `.env.example`), so a restart never changes them by surprise. To upgrade, set the new tag in `.env` and run `docker compose pull && docker compose up -d`. Obsidian's settings and vaults are in the volumes and survive it.
+
+**Without Compose.** The server's part is one setting, `VAULTSYNC_WORKSPACE_ORIGIN=https://obsidian.example.com`, which switches on the sign-in page (`/_vaultsync/login`) and the check a proxy calls (`GET /api/workspace/verify`, answering 200 with `X-Workspace-Upstream: workspace-<user>`, or 302 or 401). [`deploy/Caddyfile`](deploy/Caddyfile) shows how a proxy uses it.
 
 ## Obsidian plugin
 
@@ -244,6 +320,8 @@ What the project does today is written down as [OpenSpec](https://github.com/Fis
 | `obsidian-plugin` | Settings, commands, live typing, background sync. |
 | `headless-client` | The command-line folder mirror. |
 | `plugin-distribution` | Building, versioning, releases, BRAT, licence. |
+| `hosted-workspaces` | The optional Compose profile: proxy, one Obsidian per user, isolation, `yarn hosted:users`. In `openspec/changes/add-hosted-workspaces/` until that change is archived. |
+| `workspace-access` | Signing in to the workspace address, the session cookie, the proxy's check. Likewise. |
 
 ```sh
 npx @fission-ai/openspec list --specs               # list the specs

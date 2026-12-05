@@ -8,8 +8,8 @@ The Compose setup SHALL start only the VaultSync server when the `hosted` profil
 - **THEN** exactly one container runs, the VaultSync server, and sync and the admin dashboard work on its published port
 
 #### Scenario: Turning the feature off again
-- **WHEN** the `hosted` profile is removed from the environment and `docker compose up -d --remove-orphans` is run
-- **THEN** the proxy and all workspaces stop, the VaultSync server keeps running, and no workspace volume is deleted
+- **WHEN** the `hosted` profile is removed from the environment, `docker compose --profile hosted down --remove-orphans` is run and then `docker compose up -d`
+- **THEN** the proxy and all workspaces are removed, the VaultSync server is running again, and no volume is deleted
 
 ### Requirement: Hosted profile
 With the `hosted` profile enabled, the Compose setup SHALL run a reverse proxy that serves the sync origin and the workspace origin over HTTPS with automatically obtained certificates, and one Obsidian workspace container for each user in the generated workspace list.
@@ -45,11 +45,15 @@ A workspace SHALL be attached only to a network of its own that it shares with t
 - **THEN** no workspace answers
 
 ### Requirement: Workspaces are contained
-A workspace container SHALL run without privileged mode, without added capabilities, without host devices, without the Docker socket and without host bind mounts, and SHALL have a memory limit and a process-count limit.
+A workspace container SHALL run without privileged mode, without added capabilities, with `no-new-privileges`, without host devices, without the Docker socket and without host bind mounts, and SHALL have a memory limit and a process-count limit.
 
 #### Scenario: Memory limit
 - **WHEN** a workspace exceeds its configured memory limit
 - **THEN** that container is stopped by the runtime and no other container is affected
+
+#### Scenario: No root through sudo
+- **WHEN** the user runs `sudo` in the workspace's terminal
+- **THEN** it is refused
 
 #### Scenario: No route to the host's Docker
 - **WHEN** a process inside a workspace looks for `/var/run/docker.sock`
@@ -59,7 +63,7 @@ A workspace container SHALL run without privileged mode, without added capabilit
 The project SHALL provide a command that takes the complete list of workspace user names and writes the per-user Compose file: one service, one volume and one network per user, with each network also attached to the proxy and the VaultSync server. The command SHALL refuse a name that is not a valid VaultSync user name, SHALL produce the same file for the same list, and SHALL never delete a volume.
 
 #### Scenario: Generating for two users
-- **WHEN** `npm run workspaces -- mira tomas` is run
+- **WHEN** `yarn hosted:users mira tomas` is run
 - **THEN** `compose.workspaces.yaml` defines `workspace-mira` and `workspace-tomas` with their volumes and networks, and running the command again changes nothing
 
 #### Scenario: Invalid name
@@ -78,7 +82,7 @@ The Compose setup SHALL take the Obsidian image reference and the proxy image re
 - **THEN** the same image versions run both times
 
 ### Requirement: Documented cost and limits
-The README SHALL explain how to enable and disable the profile, the measured memory use of one idle workspace, that a workspace user has root inside their own container, and that workspaces are for users the administrator trusts.
+The README SHALL explain how to enable and disable the profile, the measured memory use of one idle workspace, that a workspace user can run any program inside their own container, and that workspaces are for users the administrator trusts.
 
 #### Scenario: Reading before enabling
 - **WHEN** a self-hoster reads the "Obsidian in the browser (optional)" section
