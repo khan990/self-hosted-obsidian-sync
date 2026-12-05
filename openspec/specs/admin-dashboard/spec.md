@@ -18,11 +18,15 @@ The server SHALL serve the dashboard at `/admin` on the same port as sync, from 
 - **THEN** the Users page is shown after sign-in
 
 ### Requirement: Dashboard build
-`npm run build:dashboard` SHALL produce `dist/dashboard/index.html` and its bundled assets from `src/dashboard`, using React, MUI and TanStack Query.
+`yarn build:dashboard` SHALL produce `packages/dashboard/dist/index.html` and its bundled assets from `packages/dashboard/src`, using React, MUI and TanStack Query.
 
 #### Scenario: Fresh checkout
-- **WHEN** `npm ci` and `npm run build:dashboard` are run on a fresh checkout
-- **THEN** `dist/dashboard/index.html` exists and references only files inside `dist/dashboard`
+- **WHEN** `yarn install` and `yarn build:dashboard` are run on a fresh checkout
+- **THEN** `packages/dashboard/dist/index.html` exists and references only files inside `packages/dashboard/dist`
+
+#### Scenario: The server finds the build
+- **WHEN** the dashboard has been built and the server is started without a `dashboardDir` option
+- **THEN** `/admin/` serves that `index.html`
 
 ### Requirement: Sign-in
 The dashboard SHALL show a sign-in form until an administrator has signed in, SHALL keep the session only for the browser tab, and SHALL return to the sign-in form when the server answers 401.
