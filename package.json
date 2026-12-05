@@ -7,14 +7,14 @@
   "description": "Self-hosted realtime sync for Obsidian vaults",
   "scripts": {
     "build:server": "tsc -p tsconfig.server.json",
-    "server": "npm run build:server && node dist/server/main.js",
+    "server": "yarn build:server && node dist/server/main.js",
     "start": "node dist/server/main.js",
     "client": "node src/cli/main.ts",
     "build:plugin": "node esbuild.config.mjs",
     "build:dashboard": "node esbuild.config.mjs dashboard",
     "release": "standard-version",
-    "typecheck": "npm run build:server && tsc --noEmit && tsc --noEmit -p tsconfig.dashboard.json",
-    "pretest": "npm run build:server",
+    "typecheck": "yarn build:server && tsc --noEmit && tsc --noEmit -p tsconfig.dashboard.json",
+    "pretest": "yarn build:server",
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
@@ -48,5 +48,6 @@
     "react-router": "^8.5.3",
     "standard-version": "^9.5.0",
     "typescript": "^5.8.0"
-  }
+  },
+  "packageManager": "yarn@4.19.0"
 }

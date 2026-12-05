@@ -7,9 +7,9 @@ Every group ends with the whole suite passing. Nothing in groups 2 to 8 changes 
 
 ## 2. Yarn at the root
 
-- [ ] 2.1 Pin Yarn 4 with `yarn set version stable --yarn-path`; set `nodeLinker: node-modules` in `.yarnrc.yml`; add `packageManager` to `package.json`; update `.gitignore` for Yarn's cache and state files while keeping `.yarn/releases`
-- [ ] 2.2 Run `yarn install`, delete `package-lock.json`, and compare the resolved version of every direct dependency with what `package-lock.json` had; pin any that drifted
-- [ ] 2.3 With the code still in `src/`, run typecheck, the three builds and the tests through Yarn and confirm they match the baseline
+- [x] 2.1 Pin Yarn 4 with `yarn set version stable --yarn-path`; set `nodeLinker: node-modules` in `.yarnrc.yml`; add `packageManager` to `package.json`; update `.gitignore` for Yarn's cache and state files while keeping `.yarn/releases`
+- [x] 2.2 Run `yarn install`, delete `package-lock.json`, and compare the resolved version of every direct dependency with what `package-lock.json` had; pin any that drifted
+- [x] 2.3 With the code still in `src/`, run typecheck, the three builds and the tests through Yarn and confirm they match the baseline
 
 ## 3. Workspace root and core
 
