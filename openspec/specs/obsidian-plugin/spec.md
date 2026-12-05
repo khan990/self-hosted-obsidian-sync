@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Obsidian plugin (`src/plugin/main.ts`, plugin id `vaultsync`) that runs the sync engine inside Obsidian on desktop and mobile. It adapts Obsidian's vault and editor to the engine, and gives the user settings, commands and a status display.
+The Obsidian plugin (`packages/plugin/src/main.ts`, plugin id `vaultsync`) that runs the sync engine inside Obsidian on desktop and mobile. It adapts Obsidian's vault and editor to the engine, and gives the user settings, commands and a status display.
 
 ## Requirements
 

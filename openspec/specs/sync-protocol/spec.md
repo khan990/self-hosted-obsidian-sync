@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The messages devices and the server exchange over the WebSocket at `/ws` to join a vault, push changes and receive the changes of other devices. This is a compatibility surface: released plugins and running servers must keep understanding each other. The message types are defined in `src/core/protocol.ts`.
+The messages devices and the server exchange over the WebSocket at `/ws` to join a vault, push changes and receive the changes of other devices. This is a compatibility surface: released plugins and running servers must keep understanding each other. The message types are defined in `packages/core/src/protocol.ts`.
 
 ## Requirements
 

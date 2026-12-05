@@ -4,7 +4,7 @@ This change depends on `add-user-accounts` being applied first. Groups 1 and 2 a
 
 - [ ] 1.1 Confirm `add-user-accounts` is applied (the `devices` table with `kind` and `expires_at`, `DevicesService`, the sign-in throttle and `POST /api/auth/login` exist); stop and report if it is not
 - [ ] 1.2 Add `workspaceOrigin?: string` to `ServerOptions` and `ServerConfig`, validated as an `https://` origin or `http://localhost[:port]`; read `VAULTSYNC_WORKSPACE_ORIGIN` in `main.ts` and exit with a clear error on an invalid value
-- [ ] 1.3 Add `WorkspaceModule` under `src/server/workspace/` and register it in `AppModule.forRoot` only when `workspaceOrigin` is set
+- [ ] 1.3 Add `WorkspaceModule` under `packages/server/src/workspace/` and register it in `AppModule.forRoot` only when `workspaceOrigin` is set
 - [ ] 1.4 Extend `DevicesService` to issue and resolve tokens of kind `workspace` with a 7-day expiry, excluded from device and client listings like `web` tokens
 - [ ] 1.5 Tests: workspace paths answer 404 when no origin is configured; the server refuses to start with an `http://` non-localhost origin
 
@@ -15,7 +15,7 @@ This change depends on `add-user-accounts` being applied first. Groups 1 and 2 a
 - [ ] 2.3 Add `WorkspaceVerifyController`: `GET /api/workspace/verify` reading the cookie and the proxy's `X-Forwarded-Method`, `X-Forwarded-Uri` and forwarded `Origin` and `Sec-Fetch-Mode` headers; 200 with `X-Workspace-Upstream`, 302 for navigations, 401 otherwise and on an `Origin` mismatch
 - [ ] 2.4 Add the sign-in page as a self-contained HTML string served at `/_vaultsync/login` with a strict `Content-Security-Policy`, in the Paper palette; it posts to the session endpoint and then loads `/`
 - [ ] 2.5 Confirm that `BearerGuard`, the blob endpoints and the `/ws` gateway never read the cookie; add a test that an administrator's workspace cookie alone gets 401 from `/api/admin/users`
-- [ ] 2.6 Tests in `test/sync.test.ts`: correct sign-in sets the cookie; wrong password gives 401 and counts towards the throttle; verify answers 200 with the right upstream; 302 for a navigation and 401 for a background request without a session; 401 on a foreign `Origin`; expiry after 7 days; disabling the user invalidates the session; sign-out revokes; cross-site sign-out is refused with 403
+- [ ] 2.6 Tests in `packages/e2e/test/sync.test.ts`: correct sign-in sets the cookie; wrong password gives 401 and counts towards the throttle; verify answers 200 with the right upstream; 302 for a navigation and 401 for a background request without a session; 401 on a foreign `Origin`; expiry after 7 days; disabling the user invalidates the session; sign-out revokes; cross-site sign-out is refused with 403
 
 ## 3. Compose setup
 
@@ -41,4 +41,4 @@ This change depends on `add-user-accounts` being applied first. Groups 1 and 2 a
 - [ ] 5.1 README: a "Run with Docker Compose" section for the default mode, and an "Obsidian in the browser (optional)" section with enable and disable commands, adding and removing a user, the measured memory figure, the security notes (root inside the container, trusted users only, rootless Docker recommendation) and how to update the pinned images
 - [ ] 5.2 `ARCHITECTURE.md`: a deployment diagram showing the proxy, the verification call, the per-workspace networks, and the workspace as an ordinary sync device
 - [ ] 5.3 Add the new commands and files to the "Specifications" table and the server module table in the README
-- [ ] 5.4 Run `npm run typecheck` and `npm test`; run `openspec validate add-hosted-workspaces --strict`
+- [ ] 5.4 Run `yarn typecheck` and `yarn test`; run `openspec validate add-hosted-workspaces --strict`

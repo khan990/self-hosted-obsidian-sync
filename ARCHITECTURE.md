@@ -12,8 +12,8 @@ Every file version is identified by the SHA-256 hash of its content. For each pa
 flowchart LR
     subgraph DeviceA["Device (Obsidian)"]
         OA["Obsidian vault API"]
-        PA["Plugin<br/>src/plugin/main.ts"]
-        EA["SyncEngine<br/>src/core/engine.ts"]
+        PA["Plugin<br/>packages/plugin/src/main.ts"]
+        EA["SyncEngine<br/>packages/core/src/engine.ts"]
         SA[("sync-state.json")]
         OA <--> PA
         PA <--> EA
@@ -23,7 +23,7 @@ flowchart LR
     subgraph Server["Server (Node, NestJS)"]
         WS["SyncGateway<br/>WebSocket /ws, changes"]
         HTTP["BlobsController<br/>HTTP /v/:vault/blob/:hash, file contents"]
-        ST["StoreService<br/>src/server/storage/store.service.ts"]
+        ST["StoreService<br/>packages/server/src/storage/store.service.ts"]
         DB[("vaultsync.db<br/>SQLite")]
         BL[("blobs/<br/>one file per hash")]
         WS <--> ST
@@ -34,8 +34,8 @@ flowchart LR
 
     subgraph DeviceB["Device (headless folder)"]
         EB["SyncEngine"]
-        CB["CLI + file watcher<br/>src/cli/main.ts"]
-        FB["NodeFS<br/>src/core/nodefs.ts"]
+        CB["CLI + file watcher<br/>packages/cli/src/main.ts"]
+        FB["NodeFS<br/>packages/core/src/nodefs.ts"]
         CB <--> EB
         EB <--> FB
     end
@@ -48,27 +48,27 @@ flowchart LR
 
 | Part | File | Responsibility |
 | --- | --- | --- |
-| Protocol | `src/core/protocol.ts` | Message types, path and name validation. Shared by server and clients. |
-| Sync engine | `src/core/engine.ts` | All client-side sync logic. Knows nothing about Obsidian or Node. |
-| Merge | `src/core/merge.ts` | Line-based three-way merge for `.md`, `.markdown` and `.txt`. |
-| Obsidian plugin | `src/plugin/main.ts` | Adapts the vault API to the engine, forwards file events, settings, status bar. |
-| Headless client | `src/cli/main.ts`, `src/core/nodefs.ts` | The same engine over a plain folder. Also used by the tests. |
-| Server bootstrap | `src/server/main.ts`, `server.ts`, `app.module.ts` | Creates the NestJS application and lists its modules. |
-| Sync gateway | `src/server/sync/sync.gateway.ts` | The WebSocket: `hello`, `push`, change fan-out, heartbeat. |
-| Rooms | `src/server/sync/rooms.service.ts` | Which devices are connected and which vault each has joined. |
-| Blobs controller | `src/server/blobs/blobs.controller.ts` | Blob upload and download over HTTP. |
-| Store | `src/server/storage/store.service.ts` | Heads and history in SQLite. |
-| Blob files | `src/server/storage/blob.service.ts` | Reading, writing and sweeping the blob files. |
-| Accounts | `src/server/accounts/` | Users (`UsersService`, `PasswordService`), signed-in devices and tokens (`DevicesService`), vault members and roles (`MembershipService`), the first-start administrator (`BootstrapService`). |
-| Auth | `src/server/auth/` | Sign-in and sign-out (`AuthController`), the sign-in throttle, and the HTTP guards (`BearerGuard`, `AdminGuard`). |
-| Vaults API | `src/server/vaults/vaults.controller.ts` | The vaults a user can sync, and creating one. |
-| Admin API | `src/server/admin/admin.controller.ts`, `src/server/stats/stats.service.ts` | Clients, statistics, users, devices and members, for administrators. |
-| Dashboard | `src/dashboard/` | The web page at `/admin`. A static bundle that talks to the admin API. |
-| API client | `src/core/api.ts` | Sign-in and vault list over HTTP, shared by the plugin, the headless client and the tests. |
-| Compaction | `src/server/compaction/compaction.service.ts` | Hourly thinning of old versions. |
-| Config | `src/server/config/server-config.ts` | Settings and their defaults. |
+| Protocol | `packages/core/src/protocol.ts` | Message types, path and name validation. Shared by server and clients. |
+| Sync engine | `packages/core/src/engine.ts` | All client-side sync logic. Knows nothing about Obsidian or Node. |
+| Merge | `packages/core/src/merge.ts` | Line-based three-way merge for `.md`, `.markdown` and `.txt`. |
+| Obsidian plugin | `packages/plugin/src/main.ts` | Adapts the vault API to the engine, forwards file events, settings, status bar. |
+| Headless client | `packages/cli/src/main.ts`, `packages/core/src/nodefs.ts` | The same engine over a plain folder. Also used by the tests. |
+| Server bootstrap | `packages/server/src/main.ts`, `server.ts`, `app.module.ts` | Creates the NestJS application and lists its modules. |
+| Sync gateway | `packages/server/src/sync/sync.gateway.ts` | The WebSocket: `hello`, `push`, change fan-out, heartbeat. |
+| Rooms | `packages/server/src/sync/rooms.service.ts` | Which devices are connected and which vault each has joined. |
+| Blobs controller | `packages/server/src/blobs/blobs.controller.ts` | Blob upload and download over HTTP. |
+| Store | `packages/server/src/storage/store.service.ts` | Heads and history in SQLite. |
+| Blob files | `packages/server/src/storage/blob.service.ts` | Reading, writing and sweeping the blob files. |
+| Accounts | `packages/server/src/accounts/` | Users (`UsersService`, `PasswordService`), signed-in devices and tokens (`DevicesService`), vault members and roles (`MembershipService`), the first-start administrator (`BootstrapService`). |
+| Auth | `packages/server/src/auth/` | Sign-in and sign-out (`AuthController`), the sign-in throttle, and the HTTP guards (`BearerGuard`, `AdminGuard`). |
+| Vaults API | `packages/server/src/vaults/vaults.controller.ts` | The vaults a user can sync, and creating one. |
+| Admin API | `packages/server/src/admin/admin.controller.ts`, `packages/server/src/stats/stats.service.ts` | Clients, statistics, users, devices and members, for administrators. |
+| Dashboard | `packages/dashboard/src/` | The web page at `/admin`. A static bundle that talks to the admin API. |
+| API client | `packages/core/src/api.ts` | Sign-in and vault list over HTTP, shared by the plugin, the headless client and the tests. |
+| Compaction | `packages/server/src/compaction/compaction.service.ts` | Hourly thinning of old versions. |
+| Config | `packages/server/src/config/server-config.ts` | Settings and their defaults. |
 
-The server is compiled before it runs (`npm run build:server`), because NestJS uses decorators; everything under `src/core`, `src/plugin` and `src/cli` still runs or bundles straight from source. The WebSocket messages keep their own shape (`{t: ...}`) rather than Nest's usual `{event, data}`: `src/server/sync/message-parser.ts` translates, so each gateway handler is named after a message type.
+Each part is a package under `packages/` and refers to the others by package name (`@vaultsync/core/protocol`). The server is compiled before it runs (`yarn build:server`), because NestJS uses decorators. The core is compiled too, to `packages/core/dist`, and every other package uses that output. The plugin is bundled, and the headless client runs, straight from their own TypeScript source. The WebSocket messages keep their own shape (`{t: ...}`) rather than Nest's usual `{event, data}`: `packages/server/src/sync/message-parser.ts` translates, so each gateway handler is named after a message type.
 
 The engine talks to its surroundings through two small interfaces, which is why one engine serves both Obsidian and plain folders:
 
@@ -245,7 +245,7 @@ The "head == hash" branch makes pushes idempotent: if an ack is lost and the dev
 
 ## Compaction
 
-Typing produces a new version of a note several times a second, each a full copy of its text. To keep the data directory from growing without bound, the server compacts once an hour (`CompactionService` in `src/server/compaction/compaction.service.ts`):
+Typing produces a new version of a note several times a second, each a full copy of its text. To keep the data directory from growing without bound, the server compacts once an hour (`CompactionService` in `packages/server/src/compaction/compaction.service.ts`):
 
 1. History rows older than one hour are removed if a newer version of the same path replaced them within five minutes. Versions that stayed current for five minutes or more, and the latest version of every path, are always kept.
 2. Blobs that no head and no remaining history row refers to are deleted, unless they were written within the last hour (they may belong to an upload whose push has not arrived yet).
@@ -332,6 +332,6 @@ The dashboard at `/admin` is a static bundle served by the same process, with a 
 
 ## Tests
 
-`test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `npm test` builds first. `test/accounts.test.ts` covers accounts the same way: the first-start administrator, sign-in and its throttle, token replacement, revocation and expiry, explicit vaults, roles on the WebSocket and on blobs, attribution, counters and their survival of compaction, the admin API, and an upgrade of a hand-built 0.1 data directory. `test/helpers.ts` holds the shared harness.
+`packages/e2e/test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `yarn test` builds first. `packages/e2e/test/accounts.test.ts` covers accounts the same way: the first-start administrator, sign-in and its throttle, token replacement, revocation and expiry, explicit vaults, roles on the WebSocket and on blobs, attribution, counters and their survival of compaction, the admin API, and an upgrade of a hand-built 0.1 data directory. `packages/e2e/test/helpers.ts` holds the shared harness.
 
 The Obsidian adapter (`ObsidianFS`), including the editor handling described above, is not covered by automated tests.

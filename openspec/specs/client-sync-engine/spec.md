@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The sync logic that runs on every device (`src/core/engine.ts`). It keeps a local vault and the server in agreement by comparing three hashes per path: the base (the last version this device and the server agreed on), the local content, and the server's head. The same engine serves the Obsidian plugin and the headless client; it reaches files and its saved state only through the `VaultFS` and `StateStore` interfaces and knows nothing about Obsidian or Node.
+The sync logic that runs on every device (`packages/core/src/engine.ts`). It keeps a local vault and the server in agreement by comparing three hashes per path: the base (the last version this device and the server agreed on), the local content, and the server's head. The same engine serves the Obsidian plugin and the headless client; it reaches files and its saved state only through the `VaultFS` and `StateStore` interfaces and knows nothing about Obsidian or Node.
 
 ## Requirements
 

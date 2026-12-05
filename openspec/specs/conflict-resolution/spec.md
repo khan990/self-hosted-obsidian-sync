@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What happens when the same file was changed on two devices before they could sync. The guiding rule is that no content is ever discarded: changes are merged when that is safe, and otherwise both versions are kept. Resolution happens on the device, in `applyRemote` in `src/core/engine.ts`, with the merge in `src/core/merge.ts`.
+What happens when the same file was changed on two devices before they could sync. The guiding rule is that no content is ever discarded: changes are merged when that is safe, and otherwise both versions are kept. Resolution happens on the device, in `applyRemote` in `packages/core/src/engine.ts`, with the merge in `packages/core/src/merge.ts`.
 
 ## Requirements
 

@@ -1,22 +1,41 @@
-# Stage 1: compile the server (NestJS needs a TypeScript build) and bundle the dashboard.
+# Stage 1: install everything, compile the server and its core, and bundle the dashboard.
 FROM node:26-slim AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
-COPY tsconfig.json tsconfig.server.json tsconfig.dashboard.json esbuild.config.mjs ./
-COPY src/core src/core
-COPY src/server src/server
-COPY src/dashboard src/dashboard
-RUN npm run build:server && npm run build:dashboard
+# The pinned Yarn release is in the repository, so no global Yarn or Corepack is needed.
+COPY package.json yarn.lock .yarnrc.yml ./
+COPY .yarn/releases .yarn/releases
+# Every workspace's manifest, so the install matches the lockfile exactly.
+COPY packages/core/package.json packages/core/
+COPY packages/server/package.json packages/server/
+COPY packages/dashboard/package.json packages/dashboard/
+COPY packages/plugin/package.json packages/plugin/
+COPY packages/cli/package.json packages/cli/
+COPY packages/e2e/package.json packages/e2e/
+RUN node .yarn/releases/yarn-*.cjs install --immutable
+COPY tsconfig.base.json ./
+COPY packages/core packages/core
+COPY packages/server packages/server
+COPY packages/dashboard packages/dashboard
+RUN node .yarn/releases/yarn-*.cjs build:server && node .yarn/releases/yarn-*.cjs build:dashboard
 
-# Stage 2: the runtime image, with production dependencies only.
+# Stage 2: the runtime image, with only what the server needs to run.
 FROM node:26-slim
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-COPY --from=build /app/dist dist
+COPY package.json yarn.lock .yarnrc.yml ./
+COPY .yarn/releases .yarn/releases
+COPY packages/core/package.json packages/core/
+COPY packages/server/package.json packages/server/
+COPY packages/dashboard/package.json packages/dashboard/
+COPY packages/plugin/package.json packages/plugin/
+COPY packages/cli/package.json packages/cli/
+COPY packages/e2e/package.json packages/e2e/
+RUN node .yarn/releases/yarn-*.cjs workspaces focus @vaultsync/server --production \
+  && node .yarn/releases/yarn-*.cjs cache clean
+COPY --from=build /app/packages/core/dist packages/core/dist
+COPY --from=build /app/packages/server/dist packages/server/dist
+COPY --from=build /app/packages/dashboard/dist packages/dashboard/dist
 ENV VAULTSYNC_DATA=/data PORT=8787
 VOLUME /data
 EXPOSE 8787
 USER node
-CMD ["node", "dist/server/main.js"]
+CMD ["node", "packages/server/dist/main.js"]

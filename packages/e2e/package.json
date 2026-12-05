@@ -1,0 +1,22 @@
+{
+  "name": "@vaultsync/e2e",
+  "version": "0.1.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "End-to-end tests: a real server with simulated devices",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@vaultsync/cli": "workspace:*",
+    "@vaultsync/core": "workspace:*",
+    "@vaultsync/obsidian-plugin": "workspace:*",
+    "@vaultsync/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}
