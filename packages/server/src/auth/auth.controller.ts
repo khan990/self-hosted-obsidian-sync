@@ -39,7 +39,8 @@ export class AuthController {
     if (!name || typeof body.password !== 'string') throw new BadRequestException('username and password are required');
     if (device.length < 1 || device.length > 64) throw new BadRequestException('a device name is 1 to 64 characters');
     const platform = typeof body.platform === 'string' && body.platform ? body.platform.slice(0, 32) : null;
-    const kind = body.kind === 'web' ? 'web' : 'device';
+    // Sessions of the dashboard and of the web editor; anything else is a device. A workspace session is not issued here.
+    const kind = body.kind === 'web' || body.kind === 'editor' ? body.kind : 'device';
 
     const user = await this.signIn.check(name, body.password);
     const issued = this.devices.issue(user.name, device, platform, kind);

@@ -132,6 +132,13 @@ export class StoreService implements OnModuleDestroy {
       .all(vault, since) as unknown as Head[];
   }
 
+  /** The files a vault holds now, most recently changed first. Deleted paths are not among them. */
+  currentFiles(vault: string): Head[] {
+    return this.db
+      .prepare('SELECT seq, path, hash, size, mtime, device FROM heads WHERE vault = ? AND hash IS NOT NULL ORDER BY mtime DESC, path')
+      .all(vault) as unknown as Head[];
+  }
+
   private head(vault: string, path: string): Head | null {
     const row = this.db
       .prepare('SELECT seq, path, hash, size, mtime, device FROM heads WHERE vault = ? AND path = ?')

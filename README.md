@@ -26,7 +26,7 @@ yarn build:dashboard
 VAULTSYNC_ADMIN_PASSWORD='a-long-password' VAULTSYNC_DATA=./data PORT=8787 yarn server
 ```
 
-`yarn server` compiles the server into `packages/server/dist/` and starts it. To start an already compiled server without rebuilding, use `yarn start`. `yarn build:dashboard` builds the admin dashboard into `packages/dashboard/dist`; without it the server runs normally and `/admin` answers 404.
+`yarn server` compiles the server into `packages/server/dist/` and starts it. To start an already compiled server without rebuilding, use `yarn start`. `yarn build:dashboard` builds the admin dashboard into `packages/dashboard/dist`; without it the server runs normally and `/admin` answers 404. The same goes for `yarn build:web` and the [web editor](#web-editor) at `/app`.
 
 Or with Docker, which builds both:
 
@@ -98,6 +98,22 @@ Version 0.2 replaces the shared `VAULTSYNC_TOKEN` with user accounts. Upgrade th
 4. Update the plugin on each device and sign in. Sync resumes from where the device left off; nothing is downloaded again.
 
 Until a device signs in, a 0.1 plugin shows a sync error and changes nothing locally. To roll back, start 0.1 again on the same data directory with the old `VAULTSYNC_TOKEN` (and downgrade the plugins): the upgrade only adds tables and columns, which 0.1 ignores.
+
+### Web editor
+
+The server also serves a small editor at `https://your-server/app/`: sign in with a VaultSync account and read and edit the notes and drawings of your vaults in any browser, with nothing to install. Build it once with `yarn build:web` (the Docker image includes it).
+
+- **Notes.** A Write mode that shows Markdown formatted as you type (the markers appear on the line you are on), with task checkboxes, `[[wikilinks]]` and embedded images and drawings, and a Read mode. Changes are saved as you type and reach other devices as fast as edits made in Obsidian; edits from other devices appear in the open note, with the name of the device.
+- **Drawings.** `name.excalidraw.md` files open in the [Excalidraw](https://github.com/excalidraw/excalidraw) canvas and are saved in the format of the Obsidian Excalidraw plugin.
+- **Finding things.** The file tree, and quick open with Ctrl+K or ⌘K: names are matched as you type, note contents by the server.
+- **Vaults.** The switcher lists the vaults you are a member of. In a vault where you are a reader, everything is read only.
+
+What it is not: it is not Obsidian. It runs no plugins, and shows callouts, Dataview and embedded notes as plain text. It needs a connection (offline it is read only), has no phone layout, and does not upload attachments. For the real Obsidian in a browser, see the next section; a server can offer either, both or neither.
+
+- **Nothing stays on the computer.** The editor keeps no copy of the vault. It reads the list of files and each opened document from the server. The session lives in the browser tab only, ends when the tab is closed or after twelve hours, and "Sign out" ends it on the server.
+- **Concurrent edits are safe.** Every save names the version it started from. If another device changed the note meanwhile, the two are merged line by line; if they changed the same lines, your version is kept as a conflict copy, exactly as on the other clients. A drawing changed on two devices at once is always kept twice.
+- **It asks no other server for anything.** Fonts and the drawing canvas are part of the build, and the editor is served with a Content-Security-Policy that allows only its own origin.
+- **Drawings and Obsidian.** The file format belongs to a third-party plugin and was implemented from its documented layout. Until it has been checked against files saved by Obsidian itself (an open task in `openspec/changes/add-web-editor/`), keep a copy of an important drawing before editing it here. A file the editor cannot read as a drawing is shown as text and is not rewritten.
 
 ### Obsidian in the browser (optional)
 
@@ -237,8 +253,10 @@ The repository is a Yarn workspaces monorepo. Each part is a private package und
 | Directory | Package | What it is | Uses |
 | --- | --- | --- | --- |
 | `packages/core` | `@vaultsync/core` | The sync engine, the wire protocol and the API client. Compiled to `dist/`. | nothing |
-| `packages/server` | `@vaultsync/server` | The NestJS server. Compiled to `dist/`. | core, dashboard |
-| `packages/dashboard` | `@vaultsync/dashboard` | The admin dashboard. Bundled to `dist/`. | nothing |
+| `packages/server` | `@vaultsync/server` | The NestJS server. Compiled to `dist/`. | core, dashboard, web |
+| `packages/dashboard` | `@vaultsync/dashboard` | The admin dashboard. Bundled to `dist/`. | ui |
+| `packages/web` | `@vaultsync/web` | The web editor (Next.js, exported as static files to `dist/`). | core, ui |
+| `packages/ui` | `@vaultsync/ui` | The palette, fonts and MUI theme shared by the dashboard and the editor. Source only. | nothing |
 | `packages/plugin` | `@vaultsync/obsidian-plugin` | The Obsidian plugin. Bundled to `dist/main.js`. | core |
 | `packages/headless-client` | `@vaultsync/headless-client` | The headless client. Runs from source. | core |
 | `packages/e2e` | `@vaultsync/e2e` | The end-to-end tests. | core, server, plugin, headless-client |
@@ -252,6 +270,7 @@ yarn test          # end-to-end tests: real server, two or more simulated device
 yarn typecheck     # every package
 yarn build:server      # core and the server only (test and typecheck do this themselves)
 yarn build:dashboard   # bundle the admin dashboard into packages/dashboard/dist
+yarn build:web         # export the web editor into packages/web/dist
 yarn build:plugin      # bundle the plugin into packages/plugin/dist
 yarn dev               # a running server and dashboard that follow your edits (see below)
 ```
@@ -265,6 +284,7 @@ yarn dev               # the server and the dashboard
 yarn dev:plugin        # the Obsidian plugin
 yarn dev:client --url http://localhost:8787 --vault notes --dir /path/to/folder
 yarn dev:all           # the server, the dashboard and the plugin
+yarn dev:web           # the web editor on http://localhost:3100/app/, talking to the server of `yarn dev`
 ```
 
 | Command | What follows your edits |
@@ -320,6 +340,7 @@ What the project does today is written down as [OpenSpec](https://github.com/Fis
 | `obsidian-plugin` | Settings, commands, live typing, background sync. |
 | `headless-client` | The command-line folder mirror. |
 | `plugin-distribution` | Building, versioning, releases, BRAT, licence. |
+| `web-editor`, `web-markdown-editing`, `web-drawings`, `remote-vault-client`, `vault-search` | The web editor at `/app`, the client it works through, and content search. In `openspec/changes/add-web-editor/` until that change is archived. |
 | `hosted-workspaces` | The optional Compose profile: proxy, one Obsidian per user, isolation, `yarn hosted:users`. In `openspec/changes/add-hosted-workspaces/` until that change is archived. |
 | `workspace-access` | Signing in to the workspace address, the session cookie, the proxy's check. Likewise. |
 

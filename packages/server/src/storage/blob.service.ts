@@ -36,6 +36,11 @@ export class BlobService {
     return createReadStream(this.path(vault, hash));
   }
 
+  /** The whole blob in memory, or null if the server does not have it. For small contents only. */
+  async bytes(vault: string, hash: string): Promise<Buffer | null> {
+    return fsp.readFile(this.path(vault, hash)).catch(() => null);
+  }
+
   /** Written to a temporary file and renamed into place, so a blob is never seen half-written. */
   async write(vault: string, hash: string, body: Buffer): Promise<void> {
     const file = this.path(vault, hash);

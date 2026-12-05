@@ -12,8 +12,11 @@ Setting up and running a server, the environment variables, Docker and upgrading
 | `/v/:vault/blob/:hash` | Upload and download of file contents too large for a WebSocket message. |
 | `/api/auth/login`, `/api/auth/logout`, `/api/me` | Signing in and out. |
 | `/api/vaults` | The vaults the signed-in user can sync, and creating one. |
+| `/api/vaults/:vault/clients` | The devices connected to a vault right now. For its members. |
+| `/api/vaults/:vault/search?q=` | Notes of the vault whose text contains the query. For its members. |
 | `/api/admin/*` | Clients, statistics, users, devices and vault members. Administrators only. |
 | `/admin/` | The dashboard, served as static files from `@vaultsync/dashboard`. |
+| `/app/` | The web editor, served as static files from `@vaultsync/web`, with its own Content-Security-Policy. |
 | `/health` | Answers `ok`. Needs no token. |
 | `/_vaultsync/login`, `/_vaultsync/session`, `/_vaultsync/session/logout` | Sign-in page and session for hosted Obsidian. Only with a workspace origin configured; otherwise 404. |
 | `/api/workspace/verify` | Asked by the reverse proxy before each request to a workspace. Likewise. |
@@ -29,7 +32,8 @@ One folder per concern under `src/`, each a NestJS module:
 | `storage/` | `StoreService` (the SQLite database and its schema upgrades) and `BlobService` (the blob files). |
 | `accounts/` | Users and passwords, signed-in devices and their tokens, vault members and roles, and the first-start administrator. |
 | `auth/` | The sign-in endpoints, `SignInService` (the one credential check, with the throttle), and the guards `BearerGuard` and `AdminGuard`. |
-| `vaults/` | `/api/vaults`. |
+| `vaults/` | `/api/vaults`, and the clients of one vault. |
+| `search/` | `/api/vaults/:vault/search`: reads the vault's current text files; no index, nothing stored. |
 | `stats/` | Reading the change and conflict counters. |
 | `admin/` | `/api/admin`. |
 | `compaction/` | Hourly removal of short-lived old versions. |
@@ -78,5 +82,6 @@ NestJS's own `nest start --watch` is not used: it needs `@nestjs/cli`, and it wo
 - **It must be compiled before it runs.** NestJS uses decorators, which Node cannot run from TypeScript source. This is the only package allowed to use them.
 - **The data directory is a compatibility surface.** Schema upgrades in `StoreService` only add tables and nullable columns, so an older release can still open a newer database (see `openspec/specs/version-store`).
 - **JSON bodies are parsed only under `/api`.** A blob upload must reach its controller unparsed, whatever content type it claims.
-- **The dashboard is optional at run time.** The server looks for the `dist` folder of `@vaultsync/dashboard`; when it is missing, `/admin` answers 404 and everything else works.
+- **The dashboard and the web editor are optional at run time.** The server looks for the `dist` folders of `@vaultsync/dashboard` and `@vaultsync/web`; when one is missing, `/admin` or `/app` answers 404 and everything else works.
+- **Four kinds of token.** `device` (no expiry), `web` (a dashboard session, twelve hours), `editor` (a web editor session: twelve hours, and may join vaults and push like a device) and `workspace` (a hosted-Obsidian cookie, never accepted as a bearer token).
 - **Production needs little.** `yarn workspaces focus @vaultsync/server --production` installs only this package's run-time dependencies, which is what the Docker image does.

@@ -101,7 +101,7 @@ export async function reachable(url: string): Promise<boolean> {
 /** Exchange a username and password for a token bound to this device. The password is not kept. */
 export function login(
   url: string,
-  credentials: { username: string; password: string; device: string; platform?: string },
+  credentials: { username: string; password: string; device: string; platform?: string; kind?: 'web' | 'editor' },
 ): Promise<Session> {
   return call<Session>(url, 'POST', '/api/auth/login', null, credentials);
 }
@@ -123,4 +123,33 @@ export function listVaults(url: string, token: string): Promise<VaultInfo[]> {
 /** Create a vault owned by the signed-in user. */
 export function createVault(url: string, token: string, name: string): Promise<{ name: string; role: Role }> {
   return call(url, 'POST', '/api/vaults', token, { name });
+}
+
+export interface VaultClient {
+  device: string;
+  user: string;
+  platform: string | null;
+  joinedAt: number;
+}
+
+/** The devices connected to a vault right now. For members of the vault. */
+export function vaultClients(url: string, token: string, vault: string): Promise<VaultClient[]> {
+  return call<VaultClient[]>(url, 'GET', `/api/vaults/${encodeURIComponent(vault)}/clients`, token);
+}
+
+export interface SearchResult {
+  path: string;
+  mtime: number;
+  /** About 80 characters around the first match. */
+  snippet: string;
+}
+
+/** Notes of the vault whose text contains `query` (2 to 100 characters), most recently changed first. */
+export function searchVault(
+  url: string,
+  token: string,
+  vault: string,
+  query: string,
+): Promise<{ results: SearchResult[]; truncated: boolean }> {
+  return call(url, 'GET', `/api/vaults/${encodeURIComponent(vault)}/search?q=${encodeURIComponent(query)}`, token);
 }

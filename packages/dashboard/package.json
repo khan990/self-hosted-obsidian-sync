@@ -23,6 +23,7 @@
     "@tanstack/react-query": "^5.108.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vaultsync/ui": "workspace:*",
     "esbuild": "^0.25.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

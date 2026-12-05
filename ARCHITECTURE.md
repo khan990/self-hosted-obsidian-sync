@@ -306,6 +306,27 @@ sequenceDiagram
 
 The dashboard at `/admin` is a static bundle served by the same process, with a Content-Security-Policy that allows nothing from other hosts. It signs in like a device, keeps its token for the browser tab only, and polls the admin API every five seconds for the live views.
 
+## The web editor and the remote vault client
+
+The web editor at `/app` is a client like the plugin, with one difference that shapes everything: it has no folder. `SyncEngine` keeps a vault on disk and reconciles it with the server; a browser tab on a borrowed computer should keep nothing. So the editor works through a second client in the shared core, `RemoteVault` (`packages/core/src/remote-vault.ts`):
+
+| | `SyncEngine` | `RemoteVault` |
+| --- | --- | --- |
+| Keeps files | yes, the vault folder | no |
+| Keeps state between runs | sequence number and bases | nothing |
+| On connecting | `hello` with its epoch and sequence number, then a scan of the folder | `hello` with `since: 0`: every head, which is the file list |
+| Pushes | whatever the scan or a file event finds changed | only what the caller asks for, naming the version the caller saw |
+| Deletions | inferred from missing files (hence the mass-delete pause) | only an explicit delete of a version that was seen |
+| On `reject: conflict` | merge with the folder's file, or a conflict copy | merge with the caller's content, or a conflict copy |
+
+It uses the same messages, the same blob endpoints, the same three-way merge (`mergeText`) and the same conflict-copy names, so the server cannot tell the two apart, and no rule of the protocol changed. Because it never scans, it cannot mistake "not downloaded" for "deleted": the safety rules that guard the engine's scan have nothing to guard here.
+
+A write goes `push(parent = the version I read)`. When another device got there first, the server answers with the current head; the client fetches it and the base, merges, and pushes on top of the new head, up to five rounds, then falls back to a conflict copy that holds the caller's content. A file deleted meanwhile is created again (an edit beats a delete); a delete of a file changed meanwhile is refused. For a file whose lines cannot be combined one by one (a drawing stored as Markdown) the caller asks for no merge, and both versions are kept.
+
+The server tells every device in a vault about a change, the sender included, and does so before the `ack`. The client recognises its own pushes on their way back and does not report them as somebody else's.
+
+Around that client the editor (`packages/web`, Next.js, exported as static files and served by the same process) adds: a session of kind `editor` kept in the tab's `sessionStorage`; a saver that writes 150 ms after the first unsaved change and then every 150 ms while typing goes on, one write at a time (the engine's own pace); taking over a remote change by replacing only the span that differs, so the cursor stays; and two endpoints of its own, `GET /api/vaults/:vault/search` (a scan of the vault's current text files, nothing stored) and `GET /api/vaults/:vault/clients`. It is served with a Content-Security-Policy of its own origin only, which is why it is built with the Pages Router and webpack: that combination emits no inline script.
+
 ## Hosted Obsidian (optional)
 
 Obsidian in the browser is a deployment option, not part of sync. With the `hosted` Compose profile, a reverse proxy and one Obsidian container ("workspace") per chosen user run beside the server. Nothing in the wire protocol knows about it: the plugin inside a workspace is an ordinary device.
@@ -369,6 +390,6 @@ flowchart LR
 
 ## Tests
 
-`packages/e2e/test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `yarn test` builds first. `packages/e2e/test/accounts.test.ts` covers accounts the same way: the first-start administrator, sign-in and its throttle, token replacement, revocation and expiry, explicit vaults, roles on the WebSocket and on blobs, attribution, counters and their survival of compaction, the admin API, and an upgrade of a hand-built 0.1 data directory. `packages/e2e/test/workspace.test.ts` covers the hosted-Obsidian endpoints with the requests a proxy and a browser would send, and `packages/e2e/test/hosted.test.ts` the generator and the Compose and Caddy files; neither starts a container, and the setup as a whole was tried by hand (see the `add-hosted-workspaces` change). `packages/e2e/test/helpers.ts` holds the shared harness.
+`packages/e2e/test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `yarn test` builds first. `packages/e2e/test/accounts.test.ts` covers accounts the same way: the first-start administrator, sign-in and its throttle, token replacement, revocation and expiry, explicit vaults, roles on the WebSocket and on blobs, attribution, counters and their survival of compaction, the admin API, and an upgrade of a hand-built 0.1 data directory. `packages/e2e/test/remote-vault.test.ts` runs the remote vault client beside engine devices, and `packages/e2e/test/editor-api.test.ts` covers the editor's sessions, search and the clients endpoint; the editor's plain functions (the drawing file format, names, the tree, link targets) are tested in `packages/web/test`, and its screens were checked by hand in a browser. `packages/e2e/test/workspace.test.ts` covers the hosted-Obsidian endpoints with the requests a proxy and a browser would send, and `packages/e2e/test/hosted.test.ts` the generator and the Compose and Caddy files; neither starts a container, and the setup as a whole was tried by hand (see the `add-hosted-workspaces` change). `packages/e2e/test/helpers.ts` holds the shared harness.
 
 The Obsidian adapter (`ObsidianFS`), including the editor handling described above, is not covered by automated tests.

@@ -34,6 +34,7 @@ Constraints: the wire protocol and the data directory are compatibility surfaces
 - A phone layout and a dark theme.
 - Uploading attachments. Images referenced by a note are displayed; adding new ones is not offered.
 - A search index. Search scans note contents on request (D6).
+- tldraw drawings. Asked for and decided against on 2026-12-05: the tldraw SDK needs a licence key in production that is tied to the domain it runs on, so every self-hoster would need their own, and it is not MIT. Excalidraw is the only drawing canvas. tldraw can be proposed as a change of its own.
 - Automated browser tests. The core client and the server endpoints are tested end to end in Node; the user interface is checked by hand against the designs.
 
 ## Decisions
@@ -146,6 +147,45 @@ The MUI theme that carries the Paper palette and typography is defined for the d
 - Scripts: `build:web` (`next build src/web`, then copy the export to `dist/web`), `dev:web` (Next's dev server with `/api`, `/v` and `/ws` proxied to a local VaultSync server through rewrites that apply in development only).
 - The Dockerfile's build stage runs `build:web` and the runtime stage copies `dist/web`.
 - The editor is served with a `Content-Security-Policy` limited to its own origin, with the allowances Excalidraw and MUI need (inline styles, `blob:` and `data:` images, `wasm-unsafe-eval` if Excalidraw requires it), set from what the first working build actually needs.
+
+## Findings from the build (2026-12-05)
+
+**The spike (task 4.1).** The App Router and the Turbopack build both put inline scripts into the exported pages, which the editor's Content-Security-Policy (`script-src 'self'`) refuses. The Pages Router with `next build --webpack` emits none: its only inline `<script>` is a JSON data block, which is not executed. The editor therefore uses `pages/` and the webpack build. Importing the shared core by package name (`@vaultsync/core/…`, its compiled output) needed no configuration; the shared theme is TypeScript source and needs `transpilePackages`.
+
+**Where things are.** The repository became a Yarn workspaces monorepo after this design was written, so: the editor is `packages/web` (export in `packages/web/dist`), the shared theme is a package of its own, `@vaultsync/ui`, and the server finds the editor's build the way it finds the dashboard's. D13's `src/web` and `dist/web` mean these.
+
+**Development.** `yarn dev:web` does not proxy: Next's rewrites cannot carry the sync WebSocket. In development the editor calls the VaultSync server directly (`NEXT_PUBLIC_VAULTSYNC_SERVER`), which the server's existing CORS setting allows. Built, it calls the origin that served it.
+
+**Additions to the remote vault client beyond D2.**
+- `write` takes `merge: false`. A drawing is a `.md` file, so the client would otherwise merge two versions of it line by line, which can produce a file that is neither drawing. The editor asks for no merge and gets a conflict copy, as D8 intends.
+- The server announces a change to its sender as well, before the `ack`. The client recognises its own pushes on their way back and does not report them through `onChange`.
+- When the user types on while a save that had to be merged is on its way, the newer keystrokes are carried onto the merged text with one more three-way merge; if even that overlaps, the text on screen is kept as a conflict copy of its own.
+
+**Drawings.**
+- The conflict copy of `X.excalidraw.md` is named `X.excalidraw (conflict …).md` by the existing rule, which no longer ends in `.excalidraw.md`. The editor recognises such a name as a drawing too.
+- The plugin lists each text under a block id of exactly eight characters and expects it to be the element's id. Texts drawn in the browser have longer ids, so they are given eight-character ids when the file is written (the same ones on every save), and references to them follow. This comes from reading about the plugin, not from a test against it.
+- Previews inside notes use `exportToSvg` with `skipInliningFonts`. Embedding the fonts needs a worker that the bundler does not resolve and, failing that, code evaluation the policy refuses. A preview therefore shows the hand-drawn font only after the page has loaded it, which happens when a drawing is opened; before that it uses a fallback font.
+- Excalidraw names a public CDN as a second source for each of its fonts. With the fonts copied into the build the first source always works, and the policy refuses the second; the browser reports each refusal, and nothing is fetched from there.
+- **Not verified against Obsidian.** Tasks 6.1 and 6.5 need files from, and a look in, the owner's Obsidian. Until then the format rests on the documented layout and on fixtures written from it.
+
+**The policy that was needed (D13).** `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss: data: blob:; worker-src 'self' blob:`. No `unsafe-eval` and no `wasm-unsafe-eval`.
+
+**Small things added.** "New note" and "New drawing" links under the tree and a "⋯" menu in the top bar (rename or move, delete), because a context menu alone is hard to find; a "New vault…" entry in the vault switcher; the tests of the editor's plain functions run with `yarn test`.
+
+### What was checked by hand
+
+In Chrome at 1440 px wide, against a server started from this branch and seeded with the design's content, with a second device simulated through the remote vault client:
+
+- Sign-in page, redirect to it without a session, and landing on the first vault.
+- "Editor / 1 Note": sidebar, tree with counts, `draw` label, conflict label, top bar, title block, live formatting, link colours, task checkboxes, drawing preview. Typing saves and reaches the other device; ticking a task changes the file.
+- An edit from the other device appears in the open note without moving the cursor, with "mira-iphone is editing" and the marker.
+- Read mode. A `<script>` in the note runs in neither mode.
+- "Editor / 3 Quick open": names first, a content match with its snippet, the create actions; creating a drawing from it.
+- "Editor / 2 Drawing": an existing drawing opens with its shapes and font, opening it writes nothing, drawing a shape saves, the file read back by the other device has the new element, its front matter and its text list.
+- A reader's vault is marked read only and offers no create.
+- Nothing is fetched from another origin; the tab's storage holds the session and the last vault's name, and no vault content.
+
+Not checked: rename and delete through the dialogs, the session ending while editing, images embedded in notes, a clash of two drawings, the phone-sized layout (not a goal), and anything in Obsidian itself.
 
 ## Risks / Trade-offs
 
