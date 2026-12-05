@@ -11,10 +11,28 @@ export type PushResult =
   | { ok: true; seq: number; change: Head | null } // change is null when the push was a no-op
   | { ok: false; head: Head | null };
 
-/** Vault metadata: current head per path plus the full change history. File contents live in the blob store. */
+/** Who a change is attributed to. */
+export interface Author {
+  user: string;
+  device: string;
+  deviceId: number;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** The hour bucket a moment falls into, as used by the change counters. */
+export function hourOf(ms: number): number {
+  return Math.floor(ms / HOUR_MS);
+}
+
+/**
+ * The database. Vault metadata lives here: the current head per path plus the
+ * change history. File contents live in the blob store. The account, membership
+ * and counter tables are created here and used by their own services through `db`.
+ */
 @Injectable()
 export class StoreService implements OnModuleDestroy {
-  private db: DatabaseSync;
+  readonly db: DatabaseSync;
 
   constructor(config: ServerConfig) {
     mkdirSync(config.dataDir, { recursive: true });
@@ -37,17 +55,75 @@ export class StoreService implements OnModuleDestroy {
         PRIMARY KEY (vault, seq)
       );
     `);
+    this.migrate();
   }
 
-  openVault(name: string): { epoch: string; seq: number } {
-    this.db
+  /**
+   * Upgrades are additive only (new tables, new nullable columns), so an older
+   * release can still open a database that a newer one has written to.
+   */
+  private migrate(): void {
+    const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+    if (version >= 1) return;
+    this.transaction(() => {
+      this.db.exec(`
+        CREATE TABLE users (
+          name TEXT PRIMARY KEY, password TEXT NOT NULL,
+          admin INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE devices (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user TEXT NOT NULL, name TEXT NOT NULL, platform TEXT, kind TEXT NOT NULL,
+          token_hash TEXT, created_at INTEGER NOT NULL, last_seen_at INTEGER,
+          expires_at INTEGER, revoked_at INTEGER
+        );
+        CREATE UNIQUE INDEX devices_by_token ON devices (token_hash) WHERE token_hash IS NOT NULL;
+        CREATE UNIQUE INDEX devices_by_name ON devices (user, name) WHERE kind = 'device' AND revoked_at IS NULL;
+        CREATE TABLE vault_members (
+          vault TEXT NOT NULL, user TEXT NOT NULL, role TEXT NOT NULL,
+          PRIMARY KEY (vault, user)
+        );
+        CREATE INDEX vault_members_by_user ON vault_members (user);
+        CREATE TABLE change_counts (
+          hour INTEGER NOT NULL, vault TEXT NOT NULL, user TEXT NOT NULL, device_id INTEGER NOT NULL,
+          changes INTEGER NOT NULL DEFAULT 0, conflicts INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (hour, vault, user, device_id)
+        );
+        ALTER TABLE heads ADD COLUMN user TEXT;
+        ALTER TABLE history ADD COLUMN user TEXT;
+        PRAGMA user_version = 1;
+      `);
+    });
+  }
+
+  /** Run `work` in one write transaction; anything it throws rolls the whole of it back. */
+  transaction<T>(work: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  /** The vault's identity and latest sequence number, or null when there is no such vault. */
+  vault(name: string): { epoch: string; seq: number } | null {
+    const row = this.db.prepare('SELECT epoch, seq FROM vaults WHERE name = ?').get(name) as
+      | { epoch: string; seq: number }
+      | undefined;
+    return row ? { epoch: row.epoch, seq: row.seq } : null;
+  }
+
+  /** Create an empty vault. Returns false, changing nothing, when the name is taken. */
+  createVault(name: string): boolean {
+    const result = this.db
       .prepare('INSERT OR IGNORE INTO vaults (name, epoch, seq) VALUES (?, ?, 0)')
       .run(name, randomUUID());
-    const row = this.db.prepare('SELECT epoch, seq FROM vaults WHERE name = ?').get(name) as {
-      epoch: string;
-      seq: number;
-    };
-    return { epoch: row.epoch, seq: row.seq };
+    return Number(result.changes) === 1;
   }
 
   headsSince(vault: string, since: number): Head[] {
@@ -63,53 +139,61 @@ export class StoreService implements OnModuleDestroy {
     return (row as unknown as Head | undefined) ?? null;
   }
 
+  /** Decide a push and, when it is accepted, record it. The vault must exist. */
   push(
     vault: string,
-    device: string,
+    author: Author,
     change: { path: string; parent: Hash | null; hash: Hash | null; size: number; mtime: number },
   ): PushResult {
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
+    return this.transaction((): PushResult => {
       const head = this.head(vault, change.path);
       const current = head?.hash ?? null;
-      let result: PushResult;
+      const latest = this.vault(vault)?.seq ?? 0;
       if (current === change.hash) {
         // Already there (e.g. a retry after a lost ack): succeed without a new change.
-        result = { ok: true, seq: head?.seq ?? this.openVault(vault).seq, change: null };
-      } else if (current !== change.parent) {
-        result = { ok: false, head };
-      } else {
-        const seq = this.openVault(vault).seq + 1;
-        const next: Head = {
-          seq,
-          path: change.path,
-          hash: change.hash,
-          size: change.size,
-          mtime: change.mtime,
-          device,
-        };
-        this.db.prepare('UPDATE vaults SET seq = ? WHERE name = ?').run(seq, vault);
-        this.db
-          .prepare(
-            `INSERT INTO heads (vault, path, seq, hash, size, mtime, device) VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (vault, path) DO UPDATE SET
-               seq = excluded.seq, hash = excluded.hash, size = excluded.size,
-               mtime = excluded.mtime, device = excluded.device`,
-          )
-          .run(vault, next.path, seq, next.hash, next.size, next.mtime, device);
-        this.db
-          .prepare(
-            'INSERT INTO history (vault, seq, path, hash, size, mtime, device, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          )
-          .run(vault, seq, next.path, next.hash, next.size, next.mtime, device, Date.now());
-        result = { ok: true, seq, change: next };
+        return { ok: true, seq: head?.seq ?? latest, change: null };
       }
-      this.db.exec('COMMIT');
-      return result;
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
+      const now = Date.now();
+      if (current !== change.parent) {
+        this.count(now, vault, author, 'conflicts');
+        return { ok: false, head };
+      }
+      const seq = latest + 1;
+      const next: Head = {
+        seq,
+        path: change.path,
+        hash: change.hash,
+        size: change.size,
+        mtime: change.mtime,
+        device: author.device,
+      };
+      this.db.prepare('UPDATE vaults SET seq = ? WHERE name = ?').run(seq, vault);
+      this.db
+        .prepare(
+          `INSERT INTO heads (vault, path, seq, hash, size, mtime, device, user) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (vault, path) DO UPDATE SET
+             seq = excluded.seq, hash = excluded.hash, size = excluded.size,
+             mtime = excluded.mtime, device = excluded.device, user = excluded.user`,
+        )
+        .run(vault, next.path, seq, next.hash, next.size, next.mtime, author.device, author.user);
+      this.db
+        .prepare(
+          'INSERT INTO history (vault, seq, path, hash, size, mtime, device, ts, user) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(vault, seq, next.path, next.hash, next.size, next.mtime, author.device, now, author.user);
+      this.count(now, vault, author, 'changes');
+      return { ok: true, seq, change: next };
+    });
+  }
+
+  /** Counters are kept apart from the history, which compaction thins out. */
+  private count(now: number, vault: string, author: Author, column: 'changes' | 'conflicts'): void {
+    this.db
+      .prepare(
+        `INSERT INTO change_counts (hour, vault, user, device_id, ${column}) VALUES (?, ?, ?, ?, 1)
+         ON CONFLICT (hour, vault, user, device_id) DO UPDATE SET ${column} = ${column} + 1`,
+      )
+      .run(hourOf(now), vault, author.user, author.deviceId);
   }
 
   /**
@@ -133,7 +217,7 @@ export class StoreService implements OnModuleDestroy {
   }
 
   vaultNames(): string[] {
-    return (this.db.prepare('SELECT name FROM vaults').all() as { name: string }[]).map((r) => r.name);
+    return (this.db.prepare('SELECT name FROM vaults ORDER BY name').all() as { name: string }[]).map((r) => r.name);
   }
 
   /** Every content hash still needed by a vault: its heads and its remaining history. */

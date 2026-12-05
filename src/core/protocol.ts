@@ -18,7 +18,11 @@ export interface Head {
   data?: string;
 }
 
+/** What a user may do in a vault. A reader receives changes but cannot push or upload. */
+export type Role = 'owner' | 'editor' | 'reader';
+
 export type ClientMsg =
+  /** `token` is the device token from signing in. The server takes the device's name from it and ignores `device`. */
   | { t: 'hello'; token: string; vault: string; device: string; epoch: string | null; since: number }
   | {
       t: 'push';
@@ -34,10 +38,10 @@ export type ClientMsg =
   | { t: 'ping' };
 
 export type ServerMsg =
-  | { t: 'welcome'; epoch: string; seq: number; changes: Head[] }
+  | { t: 'welcome'; epoch: string; seq: number; changes: Head[]; role?: Role }
   | { t: 'change'; change: Head }
   | { t: 'ack'; id: number; seq: number }
-  | { t: 'reject'; id: number; reason: 'conflict' | 'missing-blob' | 'bad-request'; head?: Head | null }
+  | { t: 'reject'; id: number; reason: 'conflict' | 'missing-blob' | 'bad-request' | 'read-only'; head?: Head | null }
   | { t: 'pong' }
   | { t: 'error'; message: string };
 

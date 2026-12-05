@@ -1,7 +1,7 @@
 import { sha256 } from './hash.ts';
 import { decodeText, isTextPath, mergeText } from './merge.ts';
 import { INLINE_MAX_BYTES, fromBase64, toBase64, validPath } from './protocol.ts';
-import type { ClientMsg, Hash, Head, ServerMsg } from './protocol.ts';
+import type { ClientMsg, Hash, Head, Role, ServerMsg } from './protocol.ts';
 
 export interface FileStat {
   path: string;
@@ -70,6 +70,10 @@ export interface EngineOptions {
   ignore?: (path: string) => boolean;
   timers?: Timers;
   onStatus?: (status: Status, detail?: string) => void;
+  /** Called while the changes received on joining are applied: how many are finished, out of how many. */
+  onProgress?: (done: number, total: number) => void;
+  /** Called with the user's role in the vault each time the server reports it. */
+  onRole?: (role: Role) => void;
   log?: (message: string) => void;
   /** Asked before propagating the deletion of most of the vault. Default: refuse. */
   confirmMassDelete?: (missing: number, tracked: number) => Promise<boolean>;
@@ -100,6 +104,8 @@ export class SyncEngine {
   private awaitingPong = false;
   private backoff = 1000;
   private timers: Timers;
+  /** A reader receives changes but sends none. Until the server says otherwise, assume the vault is writable. */
+  private role: Role = 'editor';
 
   constructor(opts: EngineOptions) {
     this.opts = opts;
@@ -240,6 +246,7 @@ export class SyncEngine {
     switch (msg.t) {
       case 'welcome':
         this.online = true;
+        this.setRole(msg.role ?? 'editor');
         this.status('syncing');
         this.enqueue(async () => {
           if (msg.epoch !== this.state.epoch) {
@@ -248,9 +255,13 @@ export class SyncEngine {
             // look new, so nothing local can be deleted by the mismatch.
             this.state = { epoch: msg.epoch, seq: 0, files: {} };
           }
+          const total = msg.changes.length;
+          if (total > 0) this.opts.onProgress?.(0, total);
+          let done = 0;
           for (const change of msg.changes) {
             await this.applyRemote(change);
             this.state.seq = Math.max(this.state.seq, change.seq);
+            this.opts.onProgress?.(++done, total);
           }
           this.state.seq = Math.max(this.state.seq, msg.seq);
           await this.scanLocal(gen);
@@ -416,6 +427,10 @@ export class SyncEngine {
 
   /** Push one path if its content differs from the last synced state. */
   private async pushLocal(path: string, attempt = 0): Promise<void> {
+    // In a read-only vault nothing is sent. The local file is left exactly as it is,
+    // and its base is not touched, so it still counts as a local edit if the server
+    // later changes the same path.
+    if (this.role === 'reader') return;
     if (!validPath(path) || this.ignored(path)) return;
     const entry = this.state.files[path];
     const base = entry?.hash ?? null;
@@ -443,6 +458,12 @@ export class SyncEngine {
       this.scheduleSave();
       return;
     }
+    if (reply.reason === 'read-only') {
+      // The role changed while connected. The file stays as it is and is not sent again.
+      this.log(`${path} was not sent: this vault is read-only for you`);
+      this.setRole('reader');
+      return;
+    }
     if (reply.reason !== 'conflict') throw new Error(`push of ${path} rejected: ${reply.reason}`);
     if (attempt >= MAX_ATTEMPTS) throw new Error(`could not settle ${path} after ${MAX_ATTEMPTS} attempts`);
     const head: Head = reply.head ?? { seq: 0, path, hash: null, size: 0, mtime: 0, device: '' };
@@ -450,6 +471,8 @@ export class SyncEngine {
   }
 
   private async scanLocal(gen: number): Promise<void> {
+    // Nothing would be pushed, so there is nothing to look for (and no mass deletion to confirm).
+    if (this.role === 'reader') return;
     const files = (await this.opts.fs.list()).filter((f) => validPath(f.path) && !this.ignored(f.path));
     const present = new Set(files.map((f) => f.path));
     const tracked = Object.keys(this.state.files);
@@ -561,6 +584,11 @@ export class SyncEngine {
       this.saveTimer = null;
       this.opts.store.save(this.state).catch((err) => this.log(`could not save sync state: ${errText(err)}`));
     }, 1000);
+  }
+
+  private setRole(role: Role): void {
+    this.role = role;
+    this.opts.onRole?.(role);
   }
 
   private status(status: Status, detail?: string): void {
