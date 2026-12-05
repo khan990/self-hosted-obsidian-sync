@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module.ts';
+import { AccountsModule } from '../accounts/accounts.module.ts';
 import { StorageModule } from '../storage/storage.module.ts';
-import { RoomsService } from './rooms.service.ts';
+import { RoomsModule } from './rooms.module.ts';
 import { SyncGateway } from './sync.gateway.ts';
 
 @Module({
-  imports: [AuthModule, StorageModule],
-  providers: [RoomsService, SyncGateway],
+  imports: [AccountsModule, StorageModule, RoomsModule],
+  providers: [SyncGateway],
 })
 export class SyncModule {}

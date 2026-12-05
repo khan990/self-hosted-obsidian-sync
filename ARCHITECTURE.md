@@ -59,7 +59,12 @@ flowchart LR
 | Blobs controller | `src/server/blobs/blobs.controller.ts` | Blob upload and download over HTTP. |
 | Store | `src/server/storage/store.service.ts` | Heads and history in SQLite. |
 | Blob files | `src/server/storage/blob.service.ts` | Reading, writing and sweeping the blob files. |
-| Auth | `src/server/auth/` | The token check (`TokenService`) and the HTTP guard (`BearerGuard`). |
+| Accounts | `src/server/accounts/` | Users (`UsersService`, `PasswordService`), signed-in devices and tokens (`DevicesService`), vault members and roles (`MembershipService`), the first-start administrator (`BootstrapService`). |
+| Auth | `src/server/auth/` | Sign-in and sign-out (`AuthController`), the sign-in throttle, and the HTTP guards (`BearerGuard`, `AdminGuard`). |
+| Vaults API | `src/server/vaults/vaults.controller.ts` | The vaults a user can sync, and creating one. |
+| Admin API | `src/server/admin/admin.controller.ts`, `src/server/stats/stats.service.ts` | Clients, statistics, users, devices and members, for administrators. |
+| Dashboard | `src/dashboard/` | The web page at `/admin`. A static bundle that talks to the admin API. |
+| API client | `src/core/api.ts` | Sign-in and vault list over HTTP, shared by the plugin, the headless client and the tests. |
 | Compaction | `src/server/compaction/compaction.service.ts` | Hourly thinning of old versions. |
 | Config | `src/server/config/server-config.ts` | Settings and their defaults. |
 
@@ -80,7 +85,13 @@ The engine talks to its surroundings through two small interfaces, which is why 
 | --- | --- |
 | `vaults` | Per vault: its name, a random `epoch` id created with the vault, and the latest sequence number `seq`. |
 | `heads` | Per vault and path: the current `hash` (null means deleted), the `seq` of the change that set it, size, mtime, device. |
-| `history` | Accepted changes, in order. Never read by sync; kept so old versions can be recovered. Thinned by compaction (see below). |
+| `history` | Accepted changes, in order, each with the user and device that pushed it. Never read by sync; kept so old versions can be recovered. Thinned by compaction (see below). |
+| `users` | Name, salted scrypt password hash, administrator flag, disabled flag. Users are disabled, never deleted, so old changes keep their author. |
+| `devices` | One row per signed-in device (and per dashboard session): user, device name, platform, the SHA-256 of its token, when it was last connected, and when it was revoked or expires. |
+| `vault_members` | Per vault and user: the role (`owner`, `editor` or `reader`). |
+| `change_counts` | Changes and conflicts per hour, vault, user and device. Written in the same transaction as the push it counts, and never touched by compaction, so the totals stay true after history is thinned. |
+
+The schema version is kept in SQLite's `user_version`. Upgrades only add tables and nullable columns, so an older release can still open a database that a newer one has written to. Rows in `heads` and `history` from before user accounts have no user.
 
 `blobs/<vault>/<first two hex chars>/<hash>`: one file per distinct content. A blob is written to a temporary file and renamed into place, after the server has verified that the content matches its hash. A blob is kept for as long as a head or a `history` row refers to it.
 
@@ -99,15 +110,16 @@ The state file is a cache, not a source of truth. If it is lost or stale, the de
 
 ## Wire protocol
 
-Authentication is one shared token: sent in the first WebSocket message, and as a `Bearer` header on blob requests.
+A device authenticates with its own token, obtained by signing in (see "Accounts, tokens and roles" below): sent in the first WebSocket message, and as a `Bearer` header on HTTP requests.
 
 | Direction | Message | Purpose |
 | --- | --- | --- |
-| client → server | `hello {token, vault, device, epoch, since}` | Join a vault and ask for changes after `since`. |
-| server → client | `welcome {epoch, seq, changes[]}` | The heads changed since `since` (all heads if the epoch does not match). |
+| client → server | `hello {token, vault, device, epoch, since}` | Join a vault and ask for changes after `since`. The server takes the device's name from the token and ignores `device`. |
+| server → client | `welcome {epoch, seq, changes[], role}` | The heads changed since `since` (all heads if the epoch does not match), and the user's role in the vault. |
 | client → server | `push {id, path, parent, hash, size, mtime, data?}` | "Replace `parent` with `hash` at `path`." A null hash is a delete. Files up to 64 KB carry their content in `data` (base64). |
 | server → client | `ack {id, seq}` | The push was accepted (or was already in place). |
-| server → client | `reject {id, reason, head}` | `conflict` (the head is not `parent`), `missing-blob` or `bad-request`. |
+| server → client | `reject {id, reason, head}` | `conflict` (the head is not `parent`), `missing-blob`, `bad-request` or `read-only` (the user is a reader). |
+| server → client | `error {message}` | `invalid token`, or `no access to vault` (the same answer for a vault that does not exist and one the user is not a member of). The connection is closed. |
 | server → all in vault | `change {change}` | An accepted change, sent in `seq` order to every connected device including the sender. If the push carried `data`, the other devices receive it too. |
 | both | `ping` / `pong` | Application-level keepalive. |
 
@@ -123,7 +135,7 @@ sequenceDiagram
     participant S as Server
 
     D->>S: hello (token, vault, epoch, since = state.seq)
-    S->>S: check token, open vault
+    S->>S: resolve token to user and device, check membership
     alt epoch matches and since is not ahead of the server
         S-->>D: welcome (heads with seq > since)
     else unknown or different epoch
@@ -256,7 +268,7 @@ stateDiagram-v2
     syncing --> offline: connection lost or a job failed
     connecting --> offline: cannot reach server
     offline --> connecting: backoff timer
-    connecting --> error: token or vault refused
+    connecting --> error: token refused or no access to vault
     syncing --> error: mass delete not confirmed
     idle --> stopped: stop
     offline --> stopped: stop
@@ -269,6 +281,31 @@ stateDiagram-v2
 
 **Background windows.** Chromium slows timers in hidden, covered or minimised windows to once a second, and after five minutes to once a minute. Incoming messages are not affected, but the engine's own timers are: the push delay, the keepalive and the reconnect delay. The plugin therefore gives the engine timers that run in a worker (`WorkerTimers`), which are exempt, and on desktop also asks Electron to stop throttling the window. It reconnects immediately on `online`, `focus` and `visibilitychange` events. All of this is controlled by the "Keep syncing in the background" setting. On phones and tablets the operating system suspends background apps entirely; there, sync resumes with the normal catch-up when the app returns.
 
+## Accounts, tokens and roles
+
+```mermaid
+sequenceDiagram
+    participant D as Device
+    participant S as Server
+    D->>S: POST /api/auth/login (username, password, device name)
+    S->>S: verify scrypt hash, issue 32 random bytes, store their SHA-256
+    S-->>D: token
+    D->>S: GET /api/vaults (Bearer token)
+    S-->>D: the user's vaults with role, size, last change
+    D->>S: WebSocket hello (token, vault)
+    S-->>D: welcome (..., role)
+```
+
+- **Passwords** are stored as `scrypt$N$r$p$salt$hash`. The parameters travel with the hash, so they can be raised later. A sign-in for an unknown user costs the same time and gets the same answer as a wrong password, and ten failures for one name within fifteen minutes block that name for the rest of the window (kept in memory).
+- **Tokens** are opaque random strings. Only their hash is stored, so a copy of the database yields nothing that can be presented. A device that signs in again under the same name keeps its row and gets a new token; the old one stops working. A dashboard session is a token of kind `web` that expires after twelve hours.
+- **The device name is the token's.** Whatever `hello` claims in `device` is ignored, so a device cannot attribute its changes to another.
+- **Roles are enforced on the server.** A reader's push is answered with `reject read-only` before any content is stored, and a reader's blob upload with 403. The role is looked up on every push, so a change of role applies to connections that are already open. The engine cooperates: told `reader` in `welcome`, it sends nothing, and leaves local edits exactly as they are; if the server later changes a file the reader edited, the normal merge or conflict-copy path keeps both.
+- **Vaults are created explicitly** (`POST /api/vaults`, the caller becomes owner). `hello` never creates one.
+- **Revocation is immediate.** Revoking a device, disabling a user or removing a member closes the affected connections at once.
+- **The first administrator** is created on the first start from `VAULTSYNC_ADMIN_PASSWORD`, and becomes owner of every vault that has no members. That is how vaults from before user accounts stay reachable after the upgrade.
+
+The dashboard at `/admin` is a static bundle served by the same process, with a Content-Security-Policy that allows nothing from other hosts. It signs in like a device, keeps its token for the browser tab only, and polls the admin API every five seconds for the live views.
+
 ## Safety rules
 
 | Rule | Where | Why |
@@ -280,6 +317,8 @@ stateDiagram-v2
 | An epoch mismatch clears all bases | `welcome` handler | A wiped or replaced server must not cause local deletions. |
 | An edit beats a concurrent delete, in both directions | `applyRemote` | Deleting is the less recoverable choice. |
 | Unmergeable versions are both kept | `applyRemote` | No content is ever discarded by a conflict. |
+| A read-only vault never deletes, overwrites or reverts a local edit | `pushLocal`, `scanLocal` | Being unable to send a change is no reason to lose it. |
+| An unknown or revoked token stops the engine instead of retrying | `error` handler | A client from before user accounts fails closed, with its files and state untouched. |
 | Remote deletes go to Obsidian's trash | `ObsidianFS.remove` | A wrong delete stays recoverable on the device. |
 | The plugin starts syncing only after the workspace layout is ready | `onload` | Before that, Obsidian's file list is incomplete. |
 
@@ -293,4 +332,6 @@ stateDiagram-v2
 
 ## Tests
 
-`test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `npm test` builds first. The Obsidian adapter (`ObsidianFS`), including the editor handling described above, is not covered by automated tests.
+`test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `npm test` builds first. `test/accounts.test.ts` covers accounts the same way: the first-start administrator, sign-in and its throttle, token replacement, revocation and expiry, explicit vaults, roles on the WebSocket and on blobs, attribution, counters and their survival of compaction, the admin API, and an upgrade of a hand-built 0.1 data directory. `test/helpers.ts` holds the shared harness.
+
+The Obsidian adapter (`ObsidianFS`), including the editor handling described above, is not covered by automated tests.

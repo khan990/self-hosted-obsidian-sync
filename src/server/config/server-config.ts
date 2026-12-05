@@ -1,7 +1,13 @@
-/** What a caller passes to start a server. Only the first two are required. */
+/** What a caller passes to start a server. Only the data directory is always required. */
 export interface ServerOptions {
   dataDir: string;
-  token: string;
+  /**
+   * The first administrator. Needed, and used, only when the server has no
+   * users yet; ignored once it has any.
+   */
+  admin?: { user?: string; password: string };
+  /** Folder with the built dashboard, served at /admin. Default: `dist/dashboard` beside the compiled server. */
+  dashboardDir?: string;
   maxBlobBytes?: number;
   /** Versions newer than this are all kept. Default: one hour. */
   keepAllMs?: number;
@@ -13,16 +19,17 @@ export interface ServerOptions {
 /** The options with defaults filled in. Injected wherever a setting is needed. */
 export class ServerConfig {
   readonly dataDir: string;
-  readonly token: string;
+  readonly admin: { user: string; password: string } | null;
+  readonly dashboardDir: string | null;
   readonly maxBlobBytes: number;
   readonly keepAllMs: number;
   readonly stableMs: number;
   readonly log: (message: string) => void;
 
   constructor(options: ServerOptions) {
-    if (!options.token) throw new Error('a non-empty token is required');
     this.dataDir = options.dataDir;
-    this.token = options.token;
+    this.admin = options.admin ? { user: options.admin.user || 'admin', password: options.admin.password } : null;
+    this.dashboardDir = options.dashboardDir ?? null;
     this.maxBlobBytes = options.maxBlobBytes ?? 200 * 1024 * 1024;
     this.keepAllMs = options.keepAllMs ?? 60 * 60 * 1000;
     this.stableMs = options.stableMs ?? 5 * 60 * 1000;

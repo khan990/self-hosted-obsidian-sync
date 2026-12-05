@@ -1,99 +1,29 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
-import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import * as nodePath from 'node:path';
 import { after, before, test } from 'node:test';
 import { SyncEngine } from '../src/core/engine.ts';
 import { JsonStateStore, NodeFS } from '../src/core/nodefs.ts';
-// The server is compiled first (see "pretest"): Nest's decorators cannot run from source.
-import { createSyncServer } from '../dist/server/server.js';
-import type { SyncServer } from '../dist/server/server.js';
+import { createHarness, waitFor } from './helpers.ts';
+import type { Device, Harness } from './helpers.ts';
 
-const TOKEN = 'test-token-0123456789';
+let h: Harness;
 let root: string;
-let server: SyncServer;
 let url: string;
-const engines: SyncEngine[] = [];
-
-async function startServer(name: string): Promise<{ server: SyncServer; url: string }> {
-  const s = await createSyncServer({ dataDir: nodePath.join(root, name), token: TOKEN });
-  await new Promise<void>((resolve) => s.http.listen(0, '127.0.0.1', resolve));
-  return { server: s, url: `http://127.0.0.1:${(s.http.address() as AddressInfo).port}` };
-}
+let engines: SyncEngine[];
 
 before(async () => {
-  root = await fsp.mkdtemp(nodePath.join(tmpdir(), 'vaultsync-test-'));
-  ({ server, url } = await startServer('server'));
+  h = await createHarness();
+  ({ root, engines } = h);
+  ({ url } = await h.startServer('server'));
 });
 
-after(async () => {
-  try {
-    await Promise.all(engines.map((e) => e.stop()));
-  } finally {
-    await server.close();
-    await fsp.rm(root, { recursive: true, force: true });
-  }
-});
+after(() => h.cleanup());
 
-interface Device {
-  dir: string;
-  engine: SyncEngine;
-  start(serverUrl?: string): Promise<SyncEngine>;
-  write(path: string, content: string | Uint8Array): Promise<void>;
-  read(path: string): Promise<string | null>;
-  remove(path: string): Promise<void>;
-  files(): Promise<string[]>;
-}
-
-async function device(name: string, vault: string, firstUrl?: string): Promise<Device> {
-  const dir = nodePath.join(root, `${vault}-${name}`);
-  await fsp.mkdir(dir, { recursive: true });
-  const fs = new NodeFS(dir);
-  const dev: Device = {
-    dir,
-    engine: undefined as unknown as SyncEngine,
-    async start(serverUrl = url) {
-      dev.engine = new SyncEngine({
-        url: serverUrl,
-        token: TOKEN,
-        vault,
-        device: name,
-        fs,
-        store: new JsonStateStore(nodePath.join(dir, '.vaultsync', 'state.json')),
-        pushDelayMs: 10,
-        confirmMassDelete: async () => false,
-      });
-      engines.push(dev.engine);
-      await dev.engine.start();
-      return dev.engine;
-    },
-    async write(path, content) {
-      const full = nodePath.join(dir, path);
-      await fsp.mkdir(nodePath.dirname(full), { recursive: true });
-      await fsp.writeFile(full, content);
-      dev.engine.notifyLocal(path);
-    },
-    read: (path) => fsp.readFile(nodePath.join(dir, path), 'utf8').catch(() => null),
-    async remove(path) {
-      await fsp.rm(nodePath.join(dir, path));
-      dev.engine.notifyLocal(path);
-    },
-    files: async () => (await fs.list()).map((f) => f.path).sort(),
-  };
-  await dev.start(firstUrl);
-  return dev;
-}
-
-async function waitFor(what: string, cond: () => Promise<boolean>, ms = 5000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (await cond()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  assert.fail(`timed out waiting for: ${what}`);
-}
+const startServer = (name: string) => h.startServer(name);
+/** A device of the user "tester", who is made an editor of the vault. */
+const device = (name: string, vault: string, firstUrl: string = url): Promise<Device> => h.device(name, vault, firstUrl);
 
 test('create, edit and delete propagate live between devices', async () => {
   const a = await device('a', 'live');
@@ -244,12 +174,14 @@ test('a wrong token is refused', async () => {
 
 test('with default settings a change arrives within a fraction of a second, even while typing continues', async () => {
   const dirs = ['a', 'b'].map((n) => nodePath.join(root, `speed-${n}`));
+  await h.signIn(url, 'tester', 'speed-setup');
+  await h.grant(url, 'speed', 'tester');
   const [ea, eb] = await Promise.all(
     dirs.map(async (dir, i) => {
       await fsp.mkdir(dir, { recursive: true });
       const engine = new SyncEngine({
         url,
-        token: TOKEN,
+        token: await h.signIn(url, 'tester', `speed-${i}`),
         vault: 'speed',
         device: `speed-${i}`,
         fs: new NodeFS(dir),
@@ -290,9 +222,7 @@ test('with default settings a change arrives within a fraction of a second, even
 });
 
 test('compaction drops short-lived versions but keeps the vault fully usable', async () => {
-  const s = await createSyncServer({ dataDir: nodePath.join(root, 'server-compact'), token: TOKEN, keepAllMs: 0, stableMs: 60_000 });
-  await new Promise<void>((resolve) => s.http.listen(0, '127.0.0.1', resolve));
-  const compactUrl = `http://127.0.0.1:${(s.http.address() as AddressInfo).port}`;
+  const { server: s, url: compactUrl } = await h.startServer('server-compact', { keepAllMs: 0, stableMs: 60_000 });
   try {
     const a = await device('a', 'compact', compactUrl);
     for (let i = 1; i <= 20; i++) {
@@ -320,7 +250,8 @@ test('compaction drops short-lived versions but keeps the vault fully usable', a
 });
 
 test('the blob endpoints store, verify and serve contents over HTTP', async () => {
-  const auth = { Authorization: `Bearer ${TOKEN}` };
+  const auth = { Authorization: `Bearer ${await h.signIn(url, 'tester', 'http-client')}` };
+  await h.grant(url, 'http', 'tester');
   const body = new TextEncoder().encode('blob body\n');
   const hash = createHash('sha256').update(body).digest('hex');
   const blob = `${url}/v/http/blob/${hash}`;
@@ -358,19 +289,19 @@ test('the blob endpoints store, verify and serve contents over HTTP', async () =
 });
 
 test('an upload over the size limit is refused', async () => {
-  const s = await createSyncServer({ dataDir: nodePath.join(root, 'server-limit'), token: TOKEN, maxBlobBytes: 16 });
-  await new Promise<void>((resolve) => s.http.listen(0, '127.0.0.1', resolve));
-  const limitUrl = `http://127.0.0.1:${(s.http.address() as AddressInfo).port}`;
+  const { server: s, url: limitUrl } = await h.startServer('server-limit', { maxBlobBytes: 16 });
   try {
+    const token = await h.signIn(limitUrl, 'tester', 'limit-client');
+    await h.grant(limitUrl, 'limit', 'tester');
     const body = new Uint8Array(1024);
     const hash = createHash('sha256').update(body).digest('hex');
     const res = await fetch(`${limitUrl}/v/limit/blob/${hash}`, {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${TOKEN}` },
+      headers: { Authorization: `Bearer ${token}` },
       body,
     });
     assert.equal(res.status, 413);
-    const check = await fetch(`${limitUrl}/v/limit/blob/${hash}`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+    const check = await fetch(`${limitUrl}/v/limit/blob/${hash}`, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(check.status, 404);
   } finally {
     await s.close();

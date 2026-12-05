@@ -1,19 +1,28 @@
 import { App, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, normalizePath } from 'obsidian';
+import { ApiError, createVault, logout } from '../core/api.ts';
+import type { Session } from '../core/api.ts';
 import { SyncEngine } from '../core/engine.ts';
 import type { FileStat, StateStore, Status, SyncState, Timers, VaultFS } from '../core/engine.ts';
 import { decodeText, isTextPath } from '../core/merge.ts';
 import { VAULT_RE } from '../core/protocol.ts';
-
-interface Settings {
-  serverUrl: string;
-  token: string;
-  vault: string;
-  device: string;
-  enabled: boolean;
-  background: boolean;
-}
-
-const DEFAULTS: Settings = { serverUrl: '', token: '', vault: '', device: '', enabled: false, background: true };
+import type { Role } from '../core/protocol.ts';
+import { ActivityTracker, addCounts, countsFor, countsText } from './activity.ts';
+import type { DayCounts, Direction } from './activity.ts';
+import { ProgressModal, SignInModal, VaultPickerModal, confirmJoin } from './modals.ts';
+import type { Host, PickerMode } from './modals.ts';
+import {
+  DEFAULTS,
+  applySignIn,
+  applySignOut,
+  hasSavedState,
+  isSignedIn,
+  joinPlan,
+  migrateSettings,
+  newDeviceName,
+} from './settings.ts';
+import type { Settings } from './settings.ts';
+import { injectStyles, removeStyles } from './styles.ts';
+import { hostOf, isTokenRejected, isVaultRefused, roleLabel, statusSentence, statusText } from './text.ts';
 
 /**
  * Timers that run in a worker. Chromium slows timers in hidden or covered
@@ -259,21 +268,45 @@ class ConfirmModal extends Modal {
   }
 }
 
-export default class VaultSyncPlugin extends Plugin {
+export default class VaultSyncPlugin extends Plugin implements Host {
   settings: Settings = { ...DEFAULTS };
+  status: Status = 'stopped';
+  statusDetail: string | undefined;
+  progress: { done: number; total: number } | null = null;
+  /** The user's role in the chosen vault, once the vault list or the server has said. */
+  role: Role | null = null;
+  /** The server refused the saved token. Sync is stopped until the user signs in again. */
+  tokenRejected = false;
+  counts: DayCounts = countsFor(null, new Date());
   private engine: SyncEngine | null = null;
   private unsaved: Unsaved = new Map();
   private timers: WorkerTimers | null = null;
   private throttlingDisabled = false;
   private statusEl: HTMLElement | null = null;
+  private listeners = new Set<() => void>();
+  private queue: Promise<void> = Promise.resolve();
+  private countsTimer: number | null = null;
 
   async onload(): Promise<void> {
-    this.settings = { ...DEFAULTS, ...((await this.loadData()) as Partial<Settings> | null) };
-    if (!this.settings.device) {
-      this.settings.device = `device-${Math.random().toString(36).slice(2, 8)}`;
-      await this.saveData(this.settings);
+    const { settings, changed } = migrateSettings(await this.loadData());
+    this.settings = settings;
+    let save = changed;
+    if (!settings.device) {
+      settings.device = newDeviceName();
+      save = true;
     }
+    // Saved at once when it held a 0.1 token, so that token does not stay on disk.
+    if (save) await this.saveData(settings);
+    this.counts = countsFor(await this.readJson(this.dataFile('activity.json')), new Date());
+
+    injectStyles(document);
+    this.register(() => removeStyles(document));
+
     this.statusEl = this.addStatusBarItem();
+    this.statusEl.addClass('vaultsync-status');
+    this.registerDomEvent(this.statusEl, 'click', () => {
+      if (this.needsSignIn()) this.openSignIn();
+    });
     this.setStatus('stopped');
     this.addSettingTab(new VaultSyncSettingTab(this.app, this));
     this.addCommand({
@@ -341,18 +374,161 @@ export default class VaultSyncPlugin extends Plugin {
     this.engine = null;
     this.timers = null;
     if (this.throttlingDisabled) setBackgroundThrottling(true);
+    if (this.countsTimer !== null) {
+      window.clearTimeout(this.countsTimer);
+      void this.saveCounts();
+    }
+    this.listeners.clear();
   }
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
   }
 
-  async restart(): Promise<void> {
-    await this.engine?.stop();
+  // ---------------------------------------------------------------- what the dialogs and the settings tab use
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  fileCount(): number {
+    return this.app.vault.getFiles().length;
+  }
+
+  /** Signed out, or holding a token the server no longer accepts. */
+  needsSignIn(): boolean {
+    return !isSignedIn(this.settings) || this.tokenRejected;
+  }
+
+  openSignIn(): void {
+    new SignInModal(this.app, this).open();
+  }
+
+  openVaultPicker(mode: PickerMode): void {
+    new VaultPickerModal(this.app, this, mode).open();
+  }
+
+  completeSignIn(url: string, session: Session): Promise<void> {
+    return this.serial(async () => {
+      await this.stopEngine();
+      this.settings = applySignIn(this.settings, url, session);
+      this.tokenRejected = false;
+      this.role = null;
+      await this.saveSettings();
+      this.setStatus('stopped');
+    });
+  }
+
+  /** Stops sync and forgets the token. The vault's files and the saved sync state stay as they are. */
+  async signOut(): Promise<void> {
+    const { serverUrl, token } = this.settings;
+    await this.serial(async () => {
+      await this.stopEngine();
+      this.settings = applySignOut(this.settings);
+      this.tokenRejected = false;
+      this.role = null;
+      await this.saveSettings();
+      this.setStatus('stopped');
+    });
+    if (!token) return;
+    try {
+      await logout(serverUrl, token);
+    } catch (err) {
+      // A token the server already refuses needs no revoking.
+      if (err instanceof ApiError && err.kind === 'unauthorized') return;
+      new Notice(
+        'VaultSync: signed out on this device, but the server could not be asked to revoke the token. ' +
+          'An administrator can revoke this device from the dashboard.',
+        10_000,
+      );
+    }
+  }
+
+  joinVault(name: string, options: { create: boolean; role?: Role }): Promise<boolean> {
+    return this.serial(async () => {
+      const s = this.settings;
+      const running = this.engine !== null && this.status !== 'error' && this.status !== 'stopped';
+      if (!options.create && name === s.vault && s.enabled && running) return true;
+
+      const plan = joinPlan({
+        files: this.fileCount(),
+        hasState: hasSavedState(await this.readJson(this.dataFile('sync-state.json'))),
+        stateVault: s.vault,
+        vault: name,
+        created: options.create,
+      });
+      if (plan.discardState) {
+        // Leaving the previous vault. Stop first: stopping writes the state file once more.
+        await this.stopEngine();
+        const stateFile = this.dataFile('sync-state.json');
+        if (await this.app.vault.adapter.exists(stateFile)) await this.app.vault.adapter.remove(stateFile);
+        this.role = null;
+        if (s.vault !== '') {
+          s.vault = '';
+          await this.saveSettings();
+        }
+        this.setStatus('stopped');
+      }
+      // Asked before anything is sent or received. Saying no leaves the plugin signed in with no vault.
+      if (plan.confirm && !(await confirmJoin(this.app, this.fileCount(), name))) return false;
+      if (options.create) await createVault(s.serverUrl, s.token, name);
+
+      s.vault = name;
+      s.enabled = true;
+      this.role = options.create ? 'owner' : (options.role ?? null);
+      await this.saveSettings();
+      if (!plan.resume) {
+        this.setStatus('connecting');
+        new ProgressModal(this.app, this, name).open();
+      }
+      await this.startEngine();
+      return true;
+    });
+  }
+
+  restart(): Promise<void> {
+    return this.serial(() => this.startEngine());
+  }
+
+  // ---------------------------------------------------------------- engine
+
+  /** Starting, stopping and switching run one after another, never interleaved. */
+  private serial<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(job);
+    this.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private dataFile(name: string): string {
+    return normalizePath(`${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/${name}`);
+  }
+
+  private async readJson(file: string): Promise<unknown> {
+    try {
+      return JSON.parse(await this.app.vault.adapter.read(file));
+    } catch {
+      return null;
+    }
+  }
+
+  private async stopEngine(): Promise<void> {
+    const engine = this.engine;
     this.engine = null;
+    await engine?.stop();
     this.timers?.dispose();
     this.timers = null;
     this.unsaved.clear();
+    this.progress = null;
+  }
+
+  private async startEngine(): Promise<void> {
+    await this.stopEngine();
+    // A new attempt: the server may accept the token again (for example after its data was restored).
+    const wasRejected = this.tokenRejected;
     const s = this.settings;
     const background = s.enabled && s.background;
     if (background && !this.throttlingDisabled) this.throttlingDisabled = setBackgroundThrottling(false);
@@ -361,22 +537,23 @@ export default class VaultSyncPlugin extends Plugin {
       this.setStatus('stopped');
       return;
     }
-    if (!/^https?:\/\//.test(s.serverUrl) || !s.token || !VAULT_RE.test(s.vault)) {
-      this.setStatus('error', 'check the server URL, token and vault name in settings');
+    if (!isSignedIn(s)) {
+      this.setStatus('error', 'sign in to start syncing (Settings → VaultSync)');
       return;
     }
-    const stateFile = normalizePath(
-      `${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/sync-state.json`,
-    );
+    if (!/^https?:\/\//.test(s.serverUrl)) {
+      this.setStatus('error', 'the saved server address is not valid; sign out and sign in again');
+      return;
+    }
+    if (!VAULT_RE.test(s.vault)) {
+      this.setStatus('error', 'choose a vault to sync (Settings → VaultSync)');
+      return;
+    }
+    this.tokenRejected = false;
+    const stateFile = this.dataFile('sync-state.json');
     const adapter = this.app.vault.adapter;
     const store: StateStore = {
-      load: async () => {
-        try {
-          return JSON.parse(await adapter.read(stateFile)) as SyncState;
-        } catch {
-          return null;
-        }
-      },
+      load: async () => (await this.readJson(stateFile)) as SyncState | null,
       save: (state) => adapter.write(stateFile, JSON.stringify(state)),
     };
     if (s.background) {
@@ -386,15 +563,31 @@ export default class VaultSyncPlugin extends Plugin {
         console.warn('[VaultSync] worker timers unavailable, using normal timers', err);
       }
     }
-    this.engine = new SyncEngine({
+    const tracker = new ActivityTracker((direction, n) => this.count(direction, n));
+    const engine: SyncEngine = new SyncEngine({
       timers: this.timers ?? undefined,
       url: s.serverUrl,
       token: s.token,
       vault: s.vault,
       device: s.device,
-      fs: new ObsidianFS(this.app, this.unsaved),
-      store,
-      onStatus: (status, detail) => this.setStatus(status, detail),
+      fs: tracker.wrapFs(new ObsidianFS(this.app, this.unsaved)),
+      store: tracker.wrapStore(store),
+      onStatus: (status, detail) => {
+        tracker.status(status);
+        // An engine that has been replaced still reports its own stop.
+        if (this.engine === engine) this.onEngineStatus(status, detail);
+      },
+      onProgress: (done, total) => {
+        tracker.progress(done, total);
+        if (this.engine !== engine) return;
+        this.progress = { done, total };
+        this.emit();
+      },
+      onRole: (role) => {
+        if (this.engine !== engine) return;
+        this.role = role;
+        this.showStatus();
+      },
       log: (message) => console.log(`[VaultSync] ${message}`),
       confirmMassDelete: (missing, tracked) =>
         new Promise<boolean>((resolve) =>
@@ -406,26 +599,79 @@ export default class VaultSyncPlugin extends Plugin {
           ).open(),
         ),
     });
-    await this.engine.start();
+    this.engine = engine;
+    if (wasRejected) this.showStatus();
+    await engine.start();
+  }
+
+  private onEngineStatus(status: Status, detail?: string): void {
+    let text = detail;
+    if (status === 'error' && isTokenRejected(detail)) {
+      // The engine has stopped itself. Nothing is removed: the user signs in again and sync resumes.
+      this.tokenRejected = true;
+      text = 'this device is no longer signed in. Sign in again in Settings → VaultSync; your files have not been changed';
+    } else if (status === 'error' && isVaultRefused(detail)) {
+      text = `you do not have access to the vault "${this.settings.vault}". Choose another in Settings → VaultSync`;
+    }
+    this.setStatus(status, text);
   }
 
   private setStatus(status: Status, detail?: string): void {
-    const labels: Record<Status, string> = {
-      offline: 'offline',
-      connecting: 'connecting…',
-      syncing: 'syncing…',
-      idle: 'synced',
-      error: 'error',
-      stopped: 'off',
-    };
-    this.statusEl?.setText(`Sync: ${labels[status]}`);
-    this.statusEl?.setAttr('aria-label', detail ?? '');
+    this.status = status;
+    this.statusDetail = detail;
+    this.showStatus();
     if (status === 'error' && detail) new Notice(`VaultSync: ${detail}`, 10_000);
+  }
+
+  /** Bring the status bar and everything subscribed up to date. */
+  private showStatus(): void {
+    const needsSignIn = this.needsSignIn();
+    this.statusEl?.setText(
+      statusText(this.status, { signedIn: !needsSignIn, readOnly: this.role === 'reader' }),
+    );
+    this.statusEl?.setAttr('aria-label', needsSignIn ? 'Click to sign in to VaultSync' : (this.statusDetail ?? ''));
+    this.statusEl?.toggleClass('is-clickable', needsSignIn);
+    this.emit();
+  }
+
+  private emit(): void {
+    for (const fn of [...this.listeners]) {
+      try {
+        fn();
+      } catch (err) {
+        console.error('[VaultSync] display update failed', err);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- today's counts
+
+  private count(direction: Direction, n: number): void {
+    this.counts = addCounts(this.counts, direction, n, new Date());
+    if (this.countsTimer === null) {
+      this.countsTimer = window.setTimeout(() => {
+        this.countsTimer = null;
+        void this.saveCounts();
+      }, 2000);
+    }
+    this.emit();
+  }
+
+  private async saveCounts(): Promise<void> {
+    try {
+      await this.app.vault.adapter.write(this.dataFile('activity.json'), JSON.stringify(this.counts));
+    } catch (err) {
+      console.warn('[VaultSync] could not save today\'s counts', err);
+    }
   }
 }
 
 class VaultSyncSettingTab extends PluginSettingTab {
   private plugin: VaultSyncPlugin;
+  private unsubscribe: (() => void) | null = null;
+  private shape = '';
+  /** Updates the parts of the page that change while it is open. */
+  private refresh: (() => void) | null = null;
 
   constructor(app: App, plugin: VaultSyncPlugin) {
     super(app, plugin);
@@ -433,41 +679,38 @@ class VaultSyncSettingTab extends PluginSettingTab {
   }
 
   display(): void {
-    const { containerEl } = this;
+    this.unsubscribe?.();
+    this.render();
+    this.unsubscribe = this.plugin.subscribe(() => {
+      // Rebuild only when the page's rows change; otherwise update the text in place.
+      if (this.shapeNow() !== this.shape) this.render();
+      else this.refresh?.();
+    });
+  }
+
+  hide(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.refresh = null;
+    super.hide();
+  }
+
+  private shapeNow(): string {
     const s = this.plugin.settings;
-    containerEl.empty();
+    return JSON.stringify([isSignedIn(s), this.plugin.tokenRejected, s.serverUrl, s.user, s.vault, s.device, s.enabled]);
+  }
 
-    const text = (name: string, desc: string, key: 'serverUrl' | 'token' | 'vault' | 'device', placeholder: string) =>
-      new Setting(containerEl)
-        .setName(name)
-        .setDesc(desc)
-        .addText((t) => {
-          if (key === 'token') t.inputEl.type = 'password';
-          t.setPlaceholder(placeholder)
-            .setValue(s[key])
-            .onChange(async (value) => {
-              s[key] = value.trim();
-              await this.plugin.saveSettings();
-            });
-        });
+  private render(): void {
+    this.shape = this.shapeNow();
+    this.refresh = null;
+    this.containerEl.empty();
+    if (isSignedIn(this.plugin.settings)) this.renderSignedIn();
+    else this.renderSignedOut();
+  }
 
-    text('Server URL', 'Address of your VaultSync server.', 'serverUrl', 'https://sync.example.com');
-    text('Token', 'The VAULTSYNC_TOKEN the server was started with.', 'token', '');
-    text('Vault name', 'Devices using the same name share one vault. Letters, digits, - and _.', 'vault', 'notes');
-    text('Device name', 'Shown in conflict file names and the server log.', 'device', 'laptop');
-
-    new Setting(containerEl)
-      .setName('Enable sync')
-      .setDesc('Back up the vault before enabling sync on it for the first time.')
-      .addToggle((t) =>
-        t.setValue(s.enabled).onChange(async (value) => {
-          s.enabled = value;
-          await this.plugin.saveSettings();
-          await this.plugin.restart();
-        }),
-      );
-
-    new Setting(containerEl)
+  private backgroundSwitch(): void {
+    const s = this.plugin.settings;
+    new Setting(this.containerEl)
       .setName('Keep syncing in the background')
       .setDesc(
         'Keep full sync speed while the Obsidian window is hidden, covered or minimised. Uses slightly more ' +
@@ -475,15 +718,111 @@ class VaultSyncSettingTab extends PluginSettingTab {
       )
       .addToggle((t) =>
         t.setValue(s.background).onChange(async (value) => {
-          s.background = value;
+          this.plugin.settings.background = value;
           await this.plugin.saveSettings();
           await this.plugin.restart();
         }),
       );
+  }
+
+  private renderSignedOut(): void {
+    const s = this.plugin.settings;
+    new Setting(this.containerEl)
+      .setName('Not signed in')
+      .setDesc(
+        s.serverUrl
+          ? `Sign in to ${hostOf(s.serverUrl)} to choose a vault and start syncing. Your files stay as they are.`
+          : 'Sign in to your VaultSync server to choose a vault and start syncing.',
+      )
+      .addButton((b) => b.setButtonText('Sign in').setCta().onClick(() => this.plugin.openSignIn()));
+    this.backgroundSwitch();
+  }
+
+  private renderSignedIn(): void {
+    const { containerEl, plugin } = this;
+    const s = plugin.settings;
+    const value = (setting: Setting, cls = ''): HTMLElement =>
+      setting.controlEl.createDiv({ cls: `vaultsync-value ${cls}`.trim() });
+
+    if (plugin.tokenRejected) {
+      new Setting(containerEl)
+        .setName('Sign in again')
+        .setDesc("The server no longer accepts this device's token, so sync has stopped. Your files have not been changed.")
+        .addButton((b) => b.setButtonText('Sign in').setCta().onClick(() => plugin.openSignIn()));
+    }
+
+    const status = new Setting(containerEl).setName('Status');
+    const statusValue = value(status, 'vaultsync-dot');
+
+    const account = value(new Setting(containerEl).setName('Account'));
+    account.createEl('strong', { text: s.user });
+    account.appendText(` on ${hostOf(s.serverUrl)}`);
+
+    const vault = new Setting(containerEl).setName('Vault');
+    const vaultValue = value(vault);
+    vault.addButton((b) => {
+      b.setButtonText(s.vault ? 'Switch' : 'Choose a vault').onClick(() => plugin.openVaultPicker('switch'));
+      if (!s.vault) b.setCta();
+    });
+
+    value(new Setting(containerEl).setName('This device'), 'vaultsync-mono').setText(s.device);
+
+    const counts = value(
+      new Setting(containerEl).setName('Your changes today').setDesc('Counted on this device.'),
+      'vaultsync-mono',
+    );
 
     new Setting(containerEl)
-      .setName('Apply changes')
-      .setDesc('Reconnect with the settings above.')
-      .addButton((b) => b.setButtonText('Reconnect').onClick(() => void this.plugin.restart()));
+      .setName('Enable sync')
+      .setDesc('Back up the vault before enabling sync on it for the first time.')
+      .addToggle((t) =>
+        t.setValue(s.enabled).onChange(async (enabled) => {
+          plugin.settings.enabled = enabled;
+          // Recorded before saving so that the change of this switch alone does not rebuild the page under it.
+          this.shape = this.shapeNow();
+          await plugin.saveSettings();
+          await plugin.restart();
+        }),
+      );
+    this.backgroundSwitch();
+
+    new Setting(containerEl)
+      .setName('Reconnect')
+      .setDesc('Close the connection to the server and open it again.')
+      .addButton((b) => b.setButtonText('Reconnect').onClick(() => void plugin.restart()));
+
+    new Setting(containerEl)
+      .setName('Sign out of this device')
+      .setDesc(
+        'Stops sync and removes this device\'s token, here and on the server. The files in this vault are not touched.',
+      )
+      .addButton((b) =>
+        b.setButtonText('Sign out of this device').onClick(() => {
+          b.setDisabled(true);
+          void plugin.signOut();
+        }),
+      );
+
+    this.refresh = () => {
+      const readOnly = plugin.role === 'reader';
+      const label = statusText(plugin.status, { signedIn: !plugin.needsSignIn(), readOnly }).replace(/^Sync: /, '');
+      statusValue.setText(label);
+      statusValue.toggleClass('is-ok', plugin.status === 'idle');
+      statusValue.toggleClass('is-bad', plugin.status === 'error');
+      status.setDesc(statusSentence(plugin.status, plugin.statusDetail, readOnly));
+
+      vaultValue.empty();
+      const chosen = plugin.settings.vault;
+      if (chosen) {
+        vaultValue.createEl('strong', { text: chosen });
+        if (plugin.role) vaultValue.appendText(` · ${roleLabel(plugin.role)}`);
+      } else {
+        vaultValue.setText('No vault chosen');
+      }
+      vault.setDesc(readOnly ? 'Read only: changes you make here stay on this device and are not sent.' : '');
+
+      counts.setText(countsText(countsFor(plugin.counts, new Date())));
+    };
+    this.refresh();
   }
 }

@@ -1,14 +1,20 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
+import { AdminModule } from './admin/admin.module.ts';
+import { AuthModule } from './auth/auth.module.ts';
 import { BlobsModule } from './blobs/blobs.module.ts';
 import { CompactionModule } from './compaction/compaction.module.ts';
 import { ConfigModule } from './config/config.module.ts';
 import type { ServerOptions } from './config/server-config.ts';
 import { HealthModule } from './health/health.module.ts';
 import { SyncModule } from './sync/sync.module.ts';
+import { VaultsModule } from './vaults/vaults.module.ts';
 
 /**
  * The whole server:
+ * - AuthModule: sign-in under /api/auth, and the users, devices and memberships behind it
+ * - VaultsModule: /api/vaults, the vaults a user can sync
+ * - AdminModule: /api/admin, what the dashboard reads and changes
  * - SyncModule: the WebSocket on /ws (hello, push, change fan-out)
  * - BlobsModule: HTTP upload and download of file contents
  * - CompactionModule: hourly removal of short-lived old versions
@@ -19,7 +25,16 @@ export class AppModule {
   static forRoot(options: ServerOptions): DynamicModule {
     return {
       module: AppModule,
-      imports: [ConfigModule.forRoot(options), SyncModule, BlobsModule, CompactionModule, HealthModule],
+      imports: [
+        ConfigModule.forRoot(options),
+        AuthModule,
+        VaultsModule,
+        AdminModule,
+        SyncModule,
+        BlobsModule,
+        CompactionModule,
+        HealthModule,
+      ],
     };
   }
 }
