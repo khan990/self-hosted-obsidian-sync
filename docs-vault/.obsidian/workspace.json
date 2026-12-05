@@ -198,6 +198,7 @@
   },
   "active": "b6e23f298e48b7e1",
   "lastOpenFiles": [
+    "TaskNotes/Tasks/Make collaborative editing produce fewer conflicts.md",
     "openspec/changes/add-web-editor-to-dev/tasks.md",
     "openspec/changes/add-web-editor-to-dev/design.md",
     "openspec/changes/add-web-editor-to-dev/proposal.md",
@@ -235,7 +236,6 @@
     "TaskNotes/Tasks/Re-run the tests on main and push to origin.md",
     "TaskNotes/Tasks/Full manual pass of the web editor with a real Obsidian device.md",
     "TaskNotes/Tasks/Confirm a drawing saved by the web editor opens in Obsidian.md",
-    "TaskNotes/Tasks/Create Excalidraw fixture drawings in Obsidian.md",
     "TaskNotes/Tasks",
     "packages/server",
     "packages/plugin",
