@@ -29,6 +29,9 @@ yarn client logout --dir /path/to/folder
 | --- | --- |
 | `VAULTSYNC_PASSWORD` | The password for `login`, for use in scripts. Without it, `login` asks. |
 | `VAULTSYNC_DEVICE_TOKEN` | A device token to use in place of the saved credentials, where a file is impractical. |
+| `VAULTSYNC_URL`, `VAULTSYNC_USER`, `VAULTSYNC_VAULT`, `VAULTSYNC_DIR`, `VAULTSYNC_DEVICE` | The same as the options `--url`, `--user`, `--vault`, `--dir` and `--device`. An option on the command line wins. |
+
+Variables can be set in the environment or in a `.env` file in the folder the client is started from (the repository root, for `yarn client`). With the five option variables in `.env`, `yarn client login` and `yarn client` need no options. See [`.env.example`](../../.env.example).
 
 ## What it keeps in the folder
 

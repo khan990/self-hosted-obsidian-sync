@@ -40,7 +40,7 @@ Constraints from the project: the wire protocol and data directory are compatibi
 
 `compose.yaml` defines `vaultsync` with no profile and `proxy` with `profiles: ["hosted"]`. Workspace services live in a second file and also carry the `hosted` profile. A self-hoster who never sets the profile never pulls the Caddy or Obsidian images.
 
-`.env.example` documents `COMPOSE_PROFILES=hosted` and `COMPOSE_FILE=compose.yaml:compose.workspaces.yaml`, so a plain `docker compose up -d` does the right thing in both modes.
+`.env.example` (generated from the declared settings, see `add-env-configuration`) documents `COMPOSE_PROFILES=hosted` and `COMPOSE_FILE=compose.yaml:compose.workspaces.yaml` in its `workspaces` section, so a plain `docker compose up -d` does the right thing in both modes.
 
 *Alternative considered:* a separate `docker-compose.hosted.yml` that the user passes with `-f`. Rejected as the only switch because profiles also keep `docker compose pull` and `down` consistent; the second file is still used, but only for the per-user list (D4).
 
@@ -95,7 +95,7 @@ Seven days is a trade-off between re-entering a password daily and how long a st
 
 ### D7. The feature is off in the server unless an origin is configured
 
-`VAULTSYNC_WORKSPACE_ORIGIN` (for example `https://obsidian.example.com`) is the single server-side switch. Unset, `WorkspaceModule` is not registered and all its paths answer 404, so a server without the profile exposes nothing new. Set, it must be an `https://` origin (or `http://localhost` for local trials), otherwise the server refuses to start; the value is used for the `Origin` checks and for redirects. `compose.yaml` passes it from `WORKSPACE_HOST` only when the profile is on.
+`VAULTSYNC_WORKSPACE_ORIGIN` (for example `https://obsidian.example.com`) is the single server-side switch. It is declared as the `switch` variable of an optional `workspaces` section in `packages/core/src/settings.ts` (the mechanism from `add-env-configuration`), and `main.ts` reads that section with `readSection`: `null` means the part is off. Unset, `WorkspaceModule` is not registered and all its paths answer 404, so a server without the profile exposes nothing new. Set, it must be an `https://` origin (or `http://localhost` for local trials), otherwise the server refuses to start; the value is used for the `Origin` checks and for redirects. `compose.yaml` passes it from `WORKSPACE_HOST` only when the profile is on.
 
 The verification endpoint is meant for the proxy only, but it is harmless if reached directly: it reveals nothing without a valid cookie.
 

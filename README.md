@@ -42,6 +42,26 @@ docker run -d -p 8787:8787 -v vaultsync-data:/data -e VAULTSYNC_ADMIN_PASSWORD='
 | `VAULTSYNC_DATA` | Data directory. Default `./data`. |
 | `PORT` | Default `8787`. |
 
+### Configuration
+
+Settings can be typed on the command line as above, or kept in a file:
+
+```sh
+cp .env.example .env    # then fill in VAULTSYNC_ADMIN_PASSWORD
+chmod 600 .env          # it holds a password
+yarn env:check          # shows every setting, where it came from, and any mistake
+yarn server
+```
+
+- **One file for everything.** [`.env.example`](.env.example) lists every variable of every part, with its default. `.env` is ignored by Git.
+- **Read from the folder a program is started in.** The server and the headless client read `.env` in their working directory, and never a parent folder's. `VAULTSYNC_ENV_FILE` names a different file.
+- **The real environment wins.** A variable set in the environment overrides the file, so `PORT=9000 yarn server` works for one run. With Docker, pass the same file as real variables: `docker run --env-file .env ...`.
+- **Checked at start.** An invalid value (a port that is not a number, an address that is not `http://` or `https://`) stops the start with a message naming the variable, before anything is created. Passwords and tokens are never printed.
+- **Optional parts stay off until configured.** A part marked optional in `.env.example` is not set up at all while none of its variables is set. Setting only some of them is treated as a mistake and reported. There are no optional parts yet; Obsidian in the browser will be the first.
+- **Keep to plain `NAME=value` lines** without quotes, so that other tools reading the same file (Docker Compose, for instance) see the same values.
+
+The dashboard and the Obsidian plugin take no variables: the dashboard talks to the server that serves it, and the plugin is set up inside Obsidian.
+
 Put it behind an HTTPS reverse proxy (Caddy, nginx) that forwards WebSocket upgrades; Obsidian mobile requires HTTPS, and passwords and tokens must not travel over plain HTTP. To back up, copy the data directory.
 
 ### Users and vaults
@@ -131,6 +151,8 @@ yarn client logout --dir /path/to/folder
 ```
 
 `login` saves a device token (never the password) in `.vaultsync/credentials.json` inside the folder, readable only by you. Where a file is impractical, pass the token in `VAULTSYNC_DEVICE_TOKEN` instead.
+
+Each option can also be a variable, in the environment or in `.env`: `VAULTSYNC_URL`, `VAULTSYNC_USER`, `VAULTSYNC_VAULT`, `VAULTSYNC_DIR` and `VAULTSYNC_DEVICE`. With those set, `yarn client login` and `yarn client` need no options. An option on the command line wins over its variable.
 
 ## Development
 

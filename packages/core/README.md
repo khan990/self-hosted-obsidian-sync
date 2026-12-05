@@ -14,6 +14,8 @@ There is no index file. Import each module by its own path, for example `@vaults
 | `api` | `login`, `logout`, `me`, `listVaults`, `createVault` and `reachable` over HTTP, with `ApiError` for failures. |
 | `hash` | `sha256` of a file's bytes. |
 | `nodefs` | `NodeFS` and `JsonStateStore`: the engine's two interfaces implemented on a plain folder. Node only. |
+| `env` | Settings: reading `.env` and the environment (`loadEnv`), declaring variables in sections (`defineSection`, `text`, `port`, `url`, ...), validating them (`readSection`), and the rules for optional sections. Node only. |
+| `settings` | The sections that exist: `serverSection` and `clientSection`. `.env.example` is generated from them. |
 
 The modules are separate so that a browser bundle never pulls in `nodefs`, which uses Node's file system.
 
@@ -42,6 +44,16 @@ engine.notifyLocal('note.md'); // tell it a local file may have changed
 ```
 
 How the engine decides what to do is described in [ARCHITECTURE.md](../../ARCHITECTURE.md).
+
+## Adding a setting
+
+Declare it in `src/settings.ts`, in the section of the part it configures, then regenerate the example file from the repository root:
+
+```sh
+yarn env:check --example > .env.example
+```
+
+A test fails when `.env.example` and the declarations differ. A part of the project that not everyone runs gets a section of its own with `optional: true`: `readSection` then returns `null` while none of its variables is set, and the caller sets nothing up.
 
 ## Commands
 

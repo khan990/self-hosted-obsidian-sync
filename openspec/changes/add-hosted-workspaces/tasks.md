@@ -3,7 +3,7 @@ This change depends on `add-user-accounts` being applied first. Groups 1 and 2 a
 ## 1. Server: configuration and module
 
 - [ ] 1.1 Confirm `add-user-accounts` is applied (the `devices` table with `kind` and `expires_at`, `DevicesService`, the sign-in throttle and `POST /api/auth/login` exist); stop and report if it is not
-- [ ] 1.2 Add `workspaceOrigin?: string` to `ServerOptions` and `ServerConfig`, validated as an `https://` origin or `http://localhost[:port]`; read `VAULTSYNC_WORKSPACE_ORIGIN` in `main.ts` and exit with a clear error on an invalid value
+- [ ] 1.2 Add `workspaceOrigin?: string` to `ServerOptions` and `ServerConfig`; declare an optional `workspaces` section in `packages/core/src/settings.ts` with `VAULTSYNC_WORKSPACE_ORIGIN` as its switch, validated as an `https://` origin or `http://localhost[:port]`; read it in `main.ts` with `readSection` and pass the origin on only when the section is on, so an invalid value stops the start with the settings report
 - [ ] 1.3 Add `WorkspaceModule` under `packages/server/src/workspace/` and register it in `AppModule.forRoot` only when `workspaceOrigin` is set
 - [ ] 1.4 Extend `DevicesService` to issue and resolve tokens of kind `workspace` with a 7-day expiry, excluded from device and client listings like `web` tokens
 - [ ] 1.5 Tests: workspace paths answer 404 when no origin is configured; the server refuses to start with an `http://` non-localhost origin
@@ -20,11 +20,11 @@ This change depends on `add-user-accounts` being applied first. Groups 1 and 2 a
 ## 3. Compose setup
 
 - [ ] 3.1 Add `compose.yaml` with the `vaultsync` service (built from the existing Dockerfile, named data volume, published port, environment from `.env`) and the `proxy` service (Caddy, `profiles: ["hosted"]`, ports 80 and 443, volumes for certificates, `deploy/Caddyfile` mounted read-only)
-- [ ] 3.2 Add `.env.example` documenting `VAULTSYNC_ADMIN_PASSWORD`, `VAULTSYNC_PORT`, `SYNC_HOST`, `WORKSPACE_HOST`, `COMPOSE_PROFILES`, `COMPOSE_FILE`, `OBSIDIAN_IMAGE`, `CADDY_IMAGE`, `WORKSPACE_MEMORY`, `PUID`, `PGID` and `TZ`; pass `VAULTSYNC_WORKSPACE_ORIGIN=https://${WORKSPACE_HOST}` to `vaultsync` only when `WORKSPACE_HOST` is set
+- [ ] 3.2 Declare the Compose variables in the same `workspaces` section (`SYNC_HOST`, `WORKSPACE_HOST`, `COMPOSE_PROFILES`, `COMPOSE_FILE`, `OBSIDIAN_IMAGE`, `CADDY_IMAGE`, `WORKSPACE_MEMORY`, `PUID`, `PGID`, `TZ`) and regenerate `.env.example` with `yarn env:check --example`; pass `VAULTSYNC_WORKSPACE_ORIGIN=https://${WORKSPACE_HOST}` to `vaultsync` only when `WORKSPACE_HOST` is set
 - [ ] 3.3 Write `deploy/Caddyfile`: the sync host proxied to `vaultsync:8787`; on the workspace host, `/_vaultsync/*` proxied to `vaultsync:8787`, everything else through `forward_auth` to `/api/workspace/verify` with the client's `X-Workspace-Upstream` removed first and only that header copied from the response, then `reverse_proxy` to the named upstream on port 3000; `handle_errors` serving `deploy/workspace-error.html` for 502 and 503
 - [ ] 3.4 Write `deploy/workspace-error.html` (no workspace for this account, with a sign-out button)
 - [ ] 3.5 Write `scripts/workspaces.mjs` and the `workspaces` npm script: validate names, generate `compose.workspaces.yaml` (per user: service `workspace-<name>` with the pinned image, `PUID`, `PGID`, `TZ`, `shm_size: 1gb`, memory and pids limits, `restart: unless-stopped`, volume `workspace-<name>` at `/config`, network `ws-<name>`; plus the `networks` additions for `proxy` and `vaultsync`), deterministic output, never touching volumes
-- [ ] 3.6 Add `compose.workspaces.yaml` and `.env` to `.gitignore`; unit-test the generator (two users, repeated run is identical, invalid name is refused, empty list)
+- [ ] 3.6 Add `compose.workspaces.yaml` to `.gitignore` (`.env` is already ignored); unit-test the generator (two users, repeated run is identical, invalid name is refused, empty list)
 - [ ] 3.7 Check `docker compose config` for both modes: no profile yields only `vaultsync`; profile `hosted` with two generated users yields the proxy and two workspaces with the expected networks and no published workspace ports
 
 ## 4. Trial with a real workspace
