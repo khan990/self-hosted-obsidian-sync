@@ -11,14 +11,13 @@
             "id": "b6e23f298e48b7e1",
             "type": "leaf",
             "state": {
-              "type": "markdown",
+              "type": "bases",
               "state": {
-                "file": "packages/core/README.md",
-                "mode": "source",
-                "source": false
+                "file": "TaskNotes/Views/kanban-default.base",
+                "viewName": "Kanban Board"
               },
-              "icon": "lucide-file",
-              "title": "README"
+              "icon": "tasknotes-simple",
+              "title": "kanban-default"
             }
           }
         ]
@@ -99,7 +98,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "packages/core/README.md",
+                "file": "TaskNotes/Views/kanban-default.base",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -118,7 +117,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "packages/core/README.md",
+                "file": "TaskNotes/Views/kanban-default.base",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -161,7 +160,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "packages/core/README.md",
+                "file": "TaskNotes/Views/kanban-default.base",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -199,17 +198,42 @@
   },
   "active": "b6e23f298e48b7e1",
   "lastOpenFiles": [
-    "packages/e2e/README.md",
-    "packages/headless-client/README.md",
-    "packages/plugin/README.md",
-    "packages/server/README.md",
+    "Designs/UI designs.md",
+    "Designs/Plugin - 4 Connected.png",
+    "Designs/Plugin - 3 First sync.png",
+    "Designs/Plugin - 2 Choose vault.png",
+    "Designs/Plugin - 1 Sign in.png",
+    "Designs/Editor - 3 Quick open.png",
+    "Designs/Editor - 2 Drawing.png",
+    "Designs/Editor - 1 Note.png",
+    "Designs/Dashboard - Overview.png",
+    "Designs",
     "packages/core/README.md",
-    "AGENTS.md",
-    "ARCHITECTURE.md",
-    "CHANGELOG.md",
-    "CLAUDE.md",
-    "README.md",
-    "packages/dashboard/README.md",
+    "TaskNotes/Tasks/Hosted workspaces - put the VaultSync plugin into new workspaces.md",
+    "TaskNotes/Tasks/Web editor - tldraw drawings.md",
+    "TaskNotes/Tasks/Search index in place of the content scan.md",
+    "TaskNotes/Tasks/Web editor - upload attachments.md",
+    "TaskNotes/Tasks/Web editor - phone layout and dark theme.md",
+    "TaskNotes/Tasks/Web editor - live cursor of another device.md",
+    "TaskNotes/Tasks/Web editor - open two documents side by side.md",
+    "TaskNotes/Tasks/Sync empty folders.md",
+    "TaskNotes/Tasks/Users change their own password; owners manage vault members.md",
+    "TaskNotes/Tasks/Browse and restore old versions.md",
+    "TaskNotes/Tasks/End-to-end encryption.md",
+    "TaskNotes/Tasks/Sync .obsidian settings, plugins and themes.md",
+    "TaskNotes/Tasks/Move from standard-version to commit-and-tag-version.md",
+    "TaskNotes/Tasks/Replace the placeholder repository address in the README.md",
+    "TaskNotes/Tasks/Try hosted workspaces with real DNS and public certificates.md",
+    "TaskNotes/Tasks/Archive the completed OpenSpec changes.md",
+    "TaskNotes/Tasks/Re-run the tests on main and push to origin.md",
+    "TaskNotes/Tasks/Full manual pass of the web editor with a real Obsidian device.md",
+    "TaskNotes/Tasks/Confirm a drawing saved by the web editor opens in Obsidian.md",
+    "TaskNotes/Tasks/Create Excalidraw fixture drawings in Obsidian.md",
+    "TaskNotes/Tasks/Check the plugin by hand in Obsidian.md",
+    "TaskNotes/Tasks/Web editor for notes and Excalidraw drawings.md",
+    "TaskNotes/Tasks/User accounts, roles and the admin dashboard.md",
+    "TaskNotes/Tasks/Settings from a .env file.md",
+    "TaskNotes/Tasks",
     "packages/server",
     "packages/plugin",
     "packages/headless-client",
@@ -217,23 +241,6 @@
     "packages/dashboard",
     "packages/core",
     "packages",
-    "openspec/changes/add-web-editor/specs/web-markdown-editing/spec.md",
-    "openspec/changes/add-web-editor/specs/web-editor/spec.md",
-    "openspec/changes/add-web-editor/specs/web-drawings/spec.md",
-    "openspec/changes/add-web-editor/specs/vault-search/spec.md",
-    "openspec/changes/add-web-editor/specs/server-runtime/spec.md",
-    "openspec/changes/add-web-editor/specs/server-authentication/spec.md",
-    "openspec/changes/add-web-editor/specs/remote-vault-client/spec.md",
-    "openspec/changes/add-hosted-workspaces/specs/workspace-access/spec.md",
-    "openspec/changes/add-hosted-workspaces/specs/server-runtime/spec.md",
-    "openspec/changes/add-hosted-workspaces/specs/hosted-workspaces/spec.md",
-    "openspec/changes/add-user-accounts/specs/version-store/spec.md",
-    "openspec/changes/add-user-accounts/specs/vault-membership/spec.md",
-    "openspec/changes/add-user-accounts/specs/user-accounts/spec.md",
-    "openspec/changes/add-user-accounts/specs/sync-protocol/spec.md",
-    "openspec/changes/add-user-accounts/specs/server-runtime/spec.md",
-    "openspec/changes/add-web-editor/specs/web-markdown-editing",
-    "openspec/changes/add-web-editor/specs/web-editor",
-    "openspec/changes/add-web-editor/specs/web-drawings"
+    "openspec/changes/add-web-editor/specs/web-markdown-editing"
   ]
 }
