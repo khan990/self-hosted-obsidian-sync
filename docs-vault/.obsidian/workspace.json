@@ -11,10 +11,14 @@
             "id": "b6e23f298e48b7e1",
             "type": "leaf",
             "state": {
-              "type": "empty",
-              "state": {},
+              "type": "markdown",
+              "state": {
+                "file": "packages/e2e/README.md",
+                "mode": "source",
+                "source": false
+              },
               "icon": "lucide-file",
-              "title": "New tab"
+              "title": "README"
             }
           }
         ]
@@ -95,6 +99,7 @@
             "state": {
               "type": "backlink",
               "state": {
+                "file": "packages/e2e/README.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -113,6 +118,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
+                "file": "packages/e2e/README.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -155,6 +161,7 @@
             "state": {
               "type": "outline",
               "state": {
+                "file": "packages/e2e/README.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -186,30 +193,47 @@
       "tasknotes:Open agenda view": true,
       "tasknotes:Open Kanban board": true,
       "tasknotes:Open Pomodoro timer": true,
-      "tasknotes:Create new task": false
+      "tasknotes:Create new task": false,
+      "obsidian-excalidraw-plugin:New drawing": false
     }
   },
   "active": "b6e23f298e48b7e1",
   "lastOpenFiles": [
-    "TaskNotes/Views/pomodoro-stats.base",
-    "TaskNotes/Views/relationships.base",
-    "TaskNotes/Views/agenda-default.base",
-    "TaskNotes/Views/calendar-default.base",
-    "TaskNotes/Views/tasks-default.base",
-    "TaskNotes/Views/kanban-default.base",
-    "TaskNotes/Views/mini-calendar-default.base",
-    "TaskNotes/Views",
-    "TaskNotes",
-    "mdbase.yaml",
-    "_mdbase/settings/dev.tasknotes.md",
-    "_mdbase/contracts/tasknotes.settings/1.1.0.md",
-    "mdbase.yaml.tasknotes-stage-1796495480160-14-4nhgbcc6yb-wtzzp797yq8",
-    "_mdbase/contracts/mdbase.app-settings/2.0.0.md",
-    "_mdbase/contracts/tasknotes.settings/1.0.0.md",
-    "_mdbase/contracts/mdbase.app-settings/1.0.0.md",
-    "_mdbase/contracts/tasknotes.task/0.3.0-rc.7.md",
-    "_mdbase/README.md",
-    "_mdbase/types/task.md",
-    "_mdbase/types/tasknotes-settings.md"
+    "packages/headless-client/README.md",
+    "packages/plugin/README.md",
+    "packages/server/README.md",
+    "packages/core/README.md",
+    "AGENTS.md",
+    "ARCHITECTURE.md",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "README.md",
+    "packages/dashboard/README.md",
+    "packages/e2e/README.md",
+    "packages/server",
+    "packages/plugin",
+    "packages/headless-client",
+    "packages/e2e",
+    "packages/dashboard",
+    "packages/core",
+    "packages",
+    "openspec/changes/add-web-editor/specs/web-markdown-editing/spec.md",
+    "openspec/changes/add-web-editor/specs/web-editor/spec.md",
+    "openspec/changes/add-web-editor/specs/web-drawings/spec.md",
+    "openspec/changes/add-web-editor/specs/vault-search/spec.md",
+    "openspec/changes/add-web-editor/specs/server-runtime/spec.md",
+    "openspec/changes/add-web-editor/specs/server-authentication/spec.md",
+    "openspec/changes/add-web-editor/specs/remote-vault-client/spec.md",
+    "openspec/changes/add-hosted-workspaces/specs/workspace-access/spec.md",
+    "openspec/changes/add-hosted-workspaces/specs/server-runtime/spec.md",
+    "openspec/changes/add-hosted-workspaces/specs/hosted-workspaces/spec.md",
+    "openspec/changes/add-user-accounts/specs/version-store/spec.md",
+    "openspec/changes/add-user-accounts/specs/vault-membership/spec.md",
+    "openspec/changes/add-user-accounts/specs/user-accounts/spec.md",
+    "openspec/changes/add-user-accounts/specs/sync-protocol/spec.md",
+    "openspec/changes/add-user-accounts/specs/server-runtime/spec.md",
+    "openspec/changes/add-web-editor/specs/web-markdown-editing",
+    "openspec/changes/add-web-editor/specs/web-editor",
+    "openspec/changes/add-web-editor/specs/web-drawings"
   ]
 }
