@@ -115,6 +115,32 @@ The server is laid out as NestJS modules under `src/server/`, one folder per con
 
 To add a feature, add a folder with its own module and list it in `src/server/app.module.ts`. Server code uses decorators, so unlike the plugin and the headless client it cannot run straight from the `.ts` files.
 
+## Specifications
+
+What the project does today is written down as [OpenSpec](https://github.com/Fission-AI/OpenSpec) specifications in `openspec/specs/`, one folder per capability, each a list of requirements with scenarios:
+
+| Spec | Covers |
+| --- | --- |
+| `sync-protocol` | The WebSocket messages between devices and server. |
+| `server-authentication` | The shared token and vault names. |
+| `version-store` | Heads, sequence numbers, history, and when a push is accepted. |
+| `blob-storage` | Storing and transferring file contents over HTTP. |
+| `history-compaction` | Removing short-lived old versions. |
+| `server-runtime` | Configuration, health check, shutdown, Docker. |
+| `client-sync-engine` | The sync logic on each device. |
+| `conflict-resolution` | Merging, conflict copies, edit versus delete. |
+| `sync-safety` | The rules that keep sync from destroying data. |
+| `obsidian-plugin` | Settings, commands, live typing, background sync. |
+| `headless-client` | The command-line folder mirror. |
+| `plugin-distribution` | Building, versioning, releases, BRAT, licence. |
+
+```sh
+npx @fission-ai/openspec list --specs               # list the specs
+npx @fission-ai/openspec validate --specs --strict  # check their format
+```
+
+A new feature starts as a change proposal under `openspec/changes/`, which is merged into these specs when the work is done. In Claude Code, `/openspec-propose "your idea"` creates one.
+
 ## Not implemented yet
 
 - Syncing `.obsidian` settings, plugins and themes (all dot-folders are skipped).

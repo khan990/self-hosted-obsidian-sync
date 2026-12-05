@@ -1,0 +1,47 @@
+schema: spec-driven
+
+context: |
+  VaultSync has three parts that share src/core: a NestJS server (src/server),
+  an Obsidian plugin (src/plugin) and a headless client (src/cli).
+  Two things are compatibility surfaces and must not change without a migration
+  plan: the wire protocol (specs/sync-protocol) and the server's data directory
+  (specs/version-store, specs/blob-storage). Released plugins and existing
+  servers must keep working with each other.
+  Data safety comes first: a change must never make sync discard content or
+  delete files it was not asked to delete (specs/sync-safety, specs/conflict-resolution).
+  src/core, src/plugin and src/cli run or bundle straight from TypeScript source,
+  so they may use only erasable syntax (no decorators, enums or parameter
+  properties). Only src/server is compiled and may use NestJS decorators.
+  Behaviour is verified by end-to-end tests in test/sync.test.ts that run a real
+  server with simulated devices; a change to sync behaviour needs a test there.
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
