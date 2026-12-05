@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -6,8 +7,9 @@ import * as nodePath from 'node:path';
 import { after, before, test } from 'node:test';
 import { SyncEngine } from '../src/core/engine.ts';
 import { JsonStateStore, NodeFS } from '../src/core/nodefs.ts';
-import { createSyncServer } from '../src/server/server.ts';
-import type { SyncServer } from '../src/server/server.ts';
+// The server is compiled first (see "pretest"): Nest's decorators cannot run from source.
+import { createSyncServer } from '../dist/server/server.js';
+import type { SyncServer } from '../dist/server/server.js';
 
 const TOKEN = 'test-token-0123456789';
 let root: string;
@@ -312,6 +314,64 @@ test('compaction drops short-lived versions but keeps the vault fully usable', a
     await waitFor('editing continues after compaction', async () => (await a.read('note.md')) === 'draft 21\n');
     await a.engine.stop();
     await b.engine.stop();
+  } finally {
+    await s.close();
+  }
+});
+
+test('the blob endpoints store, verify and serve contents over HTTP', async () => {
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+  const body = new TextEncoder().encode('blob body\n');
+  const hash = createHash('sha256').update(body).digest('hex');
+  const blob = `${url}/v/http/blob/${hash}`;
+
+  const health = await fetch(`${url}/health`);
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ok');
+
+  assert.equal((await fetch(blob, { headers: auth })).status, 404);
+  assert.equal((await fetch(blob, { method: 'PUT', body })).status, 401);
+  assert.equal((await fetch(blob, { method: 'PUT', headers: auth, body: 'something else' })).status, 400);
+  // A JSON content type must not make the server parse, and so swallow, the upload.
+  const put = await fetch(blob, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json' }, body });
+  assert.equal(put.status, 201);
+
+  const head = await fetch(blob, { method: 'HEAD', headers: auth });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-length'), String(body.length));
+  const get = await fetch(blob, { headers: auth });
+  assert.equal(get.status, 200);
+  assert.equal(get.headers.get('content-type'), 'application/octet-stream');
+  assert.deepEqual(new Uint8Array(await get.arrayBuffer()), body);
+
+  // Vault names and hashes that could reach outside the blob folder are never looked up.
+  assert.equal((await fetch(`${url}/v/bad.name/blob/${hash}`, { headers: auth })).status, 404);
+  assert.equal((await fetch(`${url}/v/http/blob/not-a-hash`, { headers: auth })).status, 404);
+
+  const preflight = await fetch(blob, {
+    method: 'OPTIONS',
+    headers: { Origin: 'app://obsidian.md', 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'authorization' },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+  assert.match(preflight.headers.get('access-control-allow-headers') ?? '', /Authorization/i);
+});
+
+test('an upload over the size limit is refused', async () => {
+  const s = await createSyncServer({ dataDir: nodePath.join(root, 'server-limit'), token: TOKEN, maxBlobBytes: 16 });
+  await new Promise<void>((resolve) => s.http.listen(0, '127.0.0.1', resolve));
+  const limitUrl = `http://127.0.0.1:${(s.http.address() as AddressInfo).port}`;
+  try {
+    const body = new Uint8Array(1024);
+    const hash = createHash('sha256').update(body).digest('hex');
+    const res = await fetch(`${limitUrl}/v/limit/blob/${hash}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body,
+    });
+    assert.equal(res.status, 413);
+    const check = await fetch(`${limitUrl}/v/limit/blob/${hash}`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+    assert.equal(check.status, 404);
   } finally {
     await s.close();
   }

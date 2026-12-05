@@ -16,12 +16,14 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the internals, with flow charts.
 
 ## Server
 
-Requires Node 24 or newer.
+The server is a [NestJS](https://nestjs.com) application. Requires Node 24 or newer.
 
 ```sh
 npm ci
 VAULTSYNC_TOKEN='a-long-random-secret' VAULTSYNC_DATA=./data PORT=8787 npm run server
 ```
+
+`npm run server` compiles the server into `dist/` and starts it. To start an already compiled server without rebuilding, use `npm start`.
 
 Or with Docker:
 
@@ -96,7 +98,22 @@ VAULTSYNC_TOKEN=... npm run client -- --url https://sync.example.com --vault not
 ```sh
 npm test          # end-to-end tests: real server, two or more simulated devices
 npm run typecheck
+npm run build:server   # compile the server only (tests and typecheck do this themselves)
 ```
+
+The server is laid out as NestJS modules under `src/server/`, one folder per concern:
+
+| Folder | What it holds |
+| --- | --- |
+| `sync/` | The WebSocket gateway on `/ws`: `hello`, `push`, and sending changes to the other devices. |
+| `blobs/` | HTTP upload and download of file contents. |
+| `storage/` | The SQLite store (heads and history) and the blob files on disk. |
+| `auth/` | The token check, and the guard that protects the HTTP endpoints. |
+| `compaction/` | Hourly removal of short-lived old versions. |
+| `config/` | The server's settings, injectable everywhere as `ServerConfig`. |
+| `health/` | `/health`. |
+
+To add a feature, add a folder with its own module and list it in `src/server/app.module.ts`. Server code uses decorators, so unlike the plugin and the headless client it cannot run straight from the `.ts` files.
 
 ## Not implemented yet
 

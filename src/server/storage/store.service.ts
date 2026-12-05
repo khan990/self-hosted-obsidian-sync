@@ -1,17 +1,24 @@
 import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import * as nodePath from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { Hash, Head } from '../core/protocol.ts';
+import { Injectable } from '@nestjs/common';
+import type { OnModuleDestroy } from '@nestjs/common';
+import type { Hash, Head } from '../../core/protocol.ts';
+import { ServerConfig } from '../config/server-config.ts';
 
 export type PushResult =
   | { ok: true; seq: number; change: Head | null } // change is null when the push was a no-op
   | { ok: false; head: Head | null };
 
 /** Vault metadata: current head per path plus the full change history. File contents live in the blob store. */
-export class Store {
+@Injectable()
+export class StoreService implements OnModuleDestroy {
   private db: DatabaseSync;
 
-  constructor(file: string) {
-    this.db = new DatabaseSync(file);
+  constructor(config: ServerConfig) {
+    mkdirSync(config.dataDir, { recursive: true });
+    this.db = new DatabaseSync(nodePath.join(config.dataDir, 'vaultsync.db'));
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = FULL;
@@ -140,7 +147,7 @@ export class Store {
     return new Set(rows.map((r) => r.hash));
   }
 
-  close(): void {
+  onModuleDestroy(): void {
     this.db.close();
   }
 }

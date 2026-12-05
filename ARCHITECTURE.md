@@ -20,10 +20,10 @@ flowchart LR
         EA <--> SA
     end
 
-    subgraph Server["Server (Node)"]
-        WS["WebSocket /ws<br/>changes"]
-        HTTP["HTTP /v/:vault/blob/:hash<br/>file contents"]
-        ST["Store<br/>src/server/store.ts"]
+    subgraph Server["Server (Node, NestJS)"]
+        WS["SyncGateway<br/>WebSocket /ws, changes"]
+        HTTP["BlobsController<br/>HTTP /v/:vault/blob/:hash, file contents"]
+        ST["StoreService<br/>src/server/storage/store.service.ts"]
         DB[("vaultsync.db<br/>SQLite")]
         BL[("blobs/<br/>one file per hash")]
         WS <--> ST
@@ -53,8 +53,17 @@ flowchart LR
 | Merge | `src/core/merge.ts` | Line-based three-way merge for `.md`, `.markdown` and `.txt`. |
 | Obsidian plugin | `src/plugin/main.ts` | Adapts the vault API to the engine, forwards file events, settings, status bar. |
 | Headless client | `src/cli/main.ts`, `src/core/nodefs.ts` | The same engine over a plain folder. Also used by the tests. |
-| Server | `src/server/server.ts` | Authentication, blob upload and download, change fan-out. |
-| Store | `src/server/store.ts` | Heads and history in SQLite. |
+| Server bootstrap | `src/server/main.ts`, `server.ts`, `app.module.ts` | Creates the NestJS application and lists its modules. |
+| Sync gateway | `src/server/sync/sync.gateway.ts` | The WebSocket: `hello`, `push`, change fan-out, heartbeat. |
+| Rooms | `src/server/sync/rooms.service.ts` | Which devices are connected and which vault each has joined. |
+| Blobs controller | `src/server/blobs/blobs.controller.ts` | Blob upload and download over HTTP. |
+| Store | `src/server/storage/store.service.ts` | Heads and history in SQLite. |
+| Blob files | `src/server/storage/blob.service.ts` | Reading, writing and sweeping the blob files. |
+| Auth | `src/server/auth/` | The token check (`TokenService`) and the HTTP guard (`BearerGuard`). |
+| Compaction | `src/server/compaction/compaction.service.ts` | Hourly thinning of old versions. |
+| Config | `src/server/config/server-config.ts` | Settings and their defaults. |
+
+The server is compiled before it runs (`npm run build:server`), because NestJS uses decorators; everything under `src/core`, `src/plugin` and `src/cli` still runs or bundles straight from source. The WebSocket messages keep their own shape (`{t: ...}`) rather than Nest's usual `{event, data}`: `src/server/sync/message-parser.ts` translates, so each gateway handler is named after a message type.
 
 The engine talks to its surroundings through two small interfaces, which is why one engine serves both Obsidian and plain folders:
 
@@ -224,7 +233,7 @@ The "head == hash" branch makes pushes idempotent: if an ack is lost and the dev
 
 ## Compaction
 
-Typing produces a new version of a note several times a second, each a full copy of its text. To keep the data directory from growing without bound, the server compacts once an hour (`compact` in `src/server/server.ts`):
+Typing produces a new version of a note several times a second, each a full copy of its text. To keep the data directory from growing without bound, the server compacts once an hour (`CompactionService` in `src/server/compaction/compaction.service.ts`):
 
 1. History rows older than one hour are removed if a newer version of the same path replaced them within five minutes. Versions that stayed current for five minutes or more, and the latest version of every path, are always kept.
 2. Blobs that no head and no remaining history row refers to are deleted, unless they were written within the last hour (they may belong to an upload whose push has not arrived yet).
@@ -284,4 +293,4 @@ stateDiagram-v2
 
 ## Tests
 
-`test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The Obsidian adapter (`ObsidianFS`), including the editor handling described above, is not covered by automated tests.
+`test/sync.test.ts` starts a real server on a free port and runs several engines over temporary folders. It covers live propagation, binary files, late joiners, offline merges, conflict copies, delete-versus-edit, a wiped server, the mass-delete pause and token refusal. It also measures the device-to-device delay with default settings and checks that updates keep arriving during continuous typing, and that compaction leaves the vault usable. The blob endpoints are exercised directly over HTTP as well: upload, hash verification, download, the size limit, token refusal and the CORS preflight. The tests import the compiled server from `dist/`, which `npm test` builds first. The Obsidian adapter (`ObsidianFS`), including the editor handling described above, is not covered by automated tests.

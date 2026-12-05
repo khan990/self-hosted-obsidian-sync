@@ -1,4 +1,4 @@
-import { createSyncServer } from './server.ts';
+import { createApp } from './server.ts';
 
 const token = process.env.VAULTSYNC_TOKEN ?? '';
 if (token.length < 16) {
@@ -8,15 +8,12 @@ if (token.length < 16) {
 const port = Number(process.env.PORT ?? 8787);
 const dataDir = process.env.VAULTSYNC_DATA ?? './data';
 
-const server = await createSyncServer({
+const app = await createApp({
   dataDir,
   token,
   log: (message) => console.log(`${new Date().toISOString()} ${message}`),
 });
-server.http.listen(port, () => console.log(`vaultsync server listening on :${port}, data in ${dataDir}`));
-
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
-    server.close().then(() => process.exit(0));
-  });
-}
+// Close the database and the connections cleanly on SIGINT and SIGTERM.
+app.enableShutdownHooks();
+await app.listen(port);
+console.log(`vaultsync server listening on :${port}, data in ${dataDir}`);
